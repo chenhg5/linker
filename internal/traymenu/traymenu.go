@@ -841,6 +841,22 @@ func texts(lang i18n.Lang, name string) text {
 				"github": "GitHub", "microsoft": "Microsoft", "apple": "Сервисы Apple", "games": "Steam", "ads": "Реклама и трекеры", "cn": "Сайты материкового Китая"},
 		}
 	}
+	if lang == i18n.Fa {
+		return text{
+			on: name + " روشن است · ", off: name + " خاموش است", turnOn: "روشن کردن " + name, turnOff: "خاموش کردن " + name + " (برنامه‌هایی که از پورت آن استفاده می‌کنند قطع می‌شوند)",
+			sysProxy: "تنظیم به‌عنوان پروکسی سیستم", tun: "حالت تقویت‌شده", tunUnavailable: " (در این رایانه در دسترس نیست)", tunInstall: " (بار اول گذرواژهٔ مدیر را می‌پرسد)", tunUpgrade: " (ابتدا Linker Helper را به‌روز می‌کند)",
+			tunNeedsAdmin: " (دسترسی مدیر لازم است)", restartAdmin: "راه‌اندازی دوباره با دسترسی مدیر…",
+			rule: "طبق قانون‌ها", global: "سراسری", direct: "مستقیم", byPolicy: " (سیاست شبکهٔ «%s»)",
+			moreGroups: "گروه‌های پروکسی دیگر (%d)…", allMembers: "همه (%d)…", test: "آزمایش تأخیر", timeout: "پایان مهلت",
+			copyProxy: "کپی فرمان پروکسی ترمینال", open: "باز کردن " + name, quit: "خروج از " + name,
+			helperStale: "⚠ به‌روزرسانی Linker Helper (برای این نسخه لازم است؛ خودش دوباره وصل می‌شود)…",
+			linesFrom:   "اشتراک: ", allLines: "همه", manual: "افزوده‌شده با دست",
+			routes: "برنامه‌ها و سایت‌ها", moreRoutes: "بیشتر (%d)…", follow: "انتخاب خانه", fastest: "سریع‌ترین", directRoute: "مستقیم",
+			siteOff: "پیش‌فرض", allow: "اجازه دادن", block: "مسدود کردن (باز نشود)", custom: "سفارشی",
+			pickGroup: "از طریق گروه پروکسی", pickCountry: "خروج همیشه از", pickLine: "یا همیشه این سرور", frontApp: "برنامهٔ فعلی · %s",
+			categories: map[string]string{"ai": "ابزارهای هوش مصنوعی", "google": "Google", "streaming": "ویدئو و موسیقی", "social": "شبکه‌های اجتماعی", "telegram": "Telegram", "github": "GitHub", "microsoft": "Microsoft", "apple": "سرویس‌های Apple", "games": "Steam", "ads": "تبلیغات و ردیاب‌ها", "cn": "سایت‌های سرزمین اصلی چین"},
+		}
+	}
 	return text{
 		on: name + " is on · ", off: name + " is off", turnOn: "Turn On " + name, turnOff: "Turn Off " + name + " (apps using its port lose the network)",
 		sysProxy: "Set as System Proxy", tun: "Enhanced Mode", tunUnavailable: " (not available on this computer)", tunInstall: " (asks for the administrator password the first time)", tunUpgrade: " (upgrades the Linker Helper first)",

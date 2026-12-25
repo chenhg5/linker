@@ -15,7 +15,7 @@ import (
 )
 
 // Langs are the languages i18n.tsx has, in its order.
-var Langs = []i18n.Lang{i18n.En, i18n.Zh, i18n.ZhTW, i18n.Ru}
+var Langs = []i18n.Lang{i18n.En, i18n.Zh, i18n.ZhTW, i18n.Ru, i18n.Fa}
 
 var (
 	starts = map[i18n.Lang]string{
@@ -23,6 +23,7 @@ var (
 		i18n.Zh:   "const zh: Record<Key, string> = {",
 		i18n.ZhTW: "const zhTW: Record<Key, string> = {",
 		i18n.Ru:   "const ru: Record<Key, string> = {",
+		i18n.Fa:   "const fa: Record<Key, string> = {",
 	}
 	entry = regexp.MustCompile(`(?m)^\s*"([^"]+)":\s*("(?:[^"\\]|\\.)*")`)
 )

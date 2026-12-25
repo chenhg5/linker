@@ -3,7 +3,7 @@
 The words the app uses in its languages. Traditional Chinese follows
 Taiwan's usage, not a character-by-character conversion of the Simplified
 text. New texts reuse these words; `web/src/i18n.tsx` holds the
-dictionaries (`en`, `zh`, `zhTW`, `ru`).
+dictionaries (`en`, `zh`, `zhTW`, `ru`, `fa`).
 
 ## Linker's own terms
 
@@ -144,10 +144,42 @@ other {# сервера}}`. A value like `{name}` is put in unchanged, so word
 the sentence around it: «{app}: теперь {via}», not «через {via}», since
 {via} can be «Напрямую» or «Япония».
 
+## Persian
+
+| English | فارسی | Notes |
+| --- | --- | --- |
+| Line | سرور | Everyday pages. The computer Linker runs on is سرور میزبان. |
+| Node | نود | Technical places. |
+| Policy group | گروه پروکسی | |
+| Rule | قانون | |
+| Subscription | اشتراک | |
+| Profile | پروفایل | |
+| Backup & restore | پشتیبان‌گیری و بازیابی | |
+| Enhanced mode | حالت تقویت‌شده | TUN. |
+| System proxy | پروکسی سیستم | |
+| Rule / Global / Direct (modes) | طبق قانون‌ها / سراسری / مستقیم | |
+| Home choice | انتخاب خانه | |
+| Network policy | سیاست شبکه | |
+| Sub-rules | زیرقانون‌ها | |
+| Latency | تأخیر | |
+| Upload / Download | آپلود / دانلود | |
+| Port | پورت | |
+
+Persian is read right to left: `<html dir="rtl">` mirrors the layout.
+- Use logical classes: `ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`,
+  `text-start`, `border-s`, never `ml-`, `left-` or `text-left`.
+- `.font-mono` and `.tabular-nums` (addresses, sizes, code) keep left to
+  right; so do charts over time (`dir="ltr"`). Values put into a text keep
+  their own direction (`format`), and a path is written with `chain`.
+- Forward arrows and chevrons turn by CSS (`web/src/index.css`).
+- Digits are Latin, as in addresses and sizes; dates use Iran's calendar.
+- Write ی and ک (not ي and ك), and the zero-width non-joiner where words
+  need it (می‌شود).
+
 ## Which language is used
 
 - **The app's pages** follow Settings › Language: System, 简体中文,
-  繁體中文, English or Русский. *System* uses the first entry in one of
+  繁體中文, English, Русский or فارسی. *System* uses the first entry in one of
   these languages in the system's preferred languages: Chinese for
   Taiwan, Hong Kong or Macau, or in the Hant script (zh-TW, zh-HK, zh-MO,
   zh-Hant), is Traditional; other Chinese is Simplified; without one it is
@@ -167,7 +199,7 @@ the sentence around it: «{app}: теперь {via}», not «через {via}»,
   every summary, reason, notification and module code has a text in each
   (`internal/api`, `internal/notify`, `internal/profile` tests).
 - Every translated text has the English text's `{placeholders}`, and
-  Russian counts have all four plural forms (`internal/i18n/webdict`).
+  counts have the plural forms the language needs (`internal/i18n/webdict`).
 - Traditional texts must not contain Simplified-only characters; the list
   is `internal/i18n/simplified.txt`, used by the Go tests and by
   `make ui-smoke`, which also walks every page in Traditional Chinese.

@@ -3,7 +3,7 @@
   <h1>Linker</h1>
   <p><strong>Ваша сеть под понятным контролем.</strong></p>
   <p>Прокси-клиент для людей и агентов. Приложение для компьютера · CLI · Локальный API · MCP</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>Русский</strong></p>
+  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>Русский</strong> · <a href="README.fa.md">فارسی</a></p>
   <p>
     <a href="https://github.com/chenhg5/linker/releases/latest"><img src="https://img.shields.io/github/v/release/chenhg5/linker?style=flat-square&color=7891ad" alt="Последний выпуск" /></a>
     <a href="https://github.com/chenhg5/linker/actions/workflows/ci.yml"><img src="https://github.com/chenhg5/linker/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -25,7 +25,7 @@
 
 В Linker управление с компьютера и автоматизация через агентов работают с одним и тем же прокси-ядром. Смотрите, куда идёт трафик, выбирайте маршруты для приложений и сайтов и проверяйте результат через читаемый профиль YAML, CLI с выводом в JSON или локальный API. Linker построен на ядре [sing-box](https://sing-box.sagernet.org/) и близок по духу к Surge.
 
-**Приложение для компьютера:** macOS, Windows и Linux; интерфейс на русском, английском, упрощённом или традиционном китайском (как в системе или по выбору в настройках). **Командная строка:** macOS, Windows и Linux. Ниже описаны возможности ветки `main`; что вошло в каждую версию, смотрите в [списке изменений](CHANGELOG.md).
+**Приложение для компьютера:** macOS, Windows и Linux; интерфейс на русском, английском, персидском, упрощённом или традиционном китайском (как в системе или по выбору в настройках). **Командная строка:** macOS, Windows и Linux. Ниже описаны возможности ветки `main`; что вошло в каждую версию, смотрите в [списке изменений](CHANGELOG.md).
 
 ## Почему Linker
 
@@ -171,7 +171,7 @@ claude mcp add linker -- linker mcp
 | [Ссылки linker://](docs/links.md) | Переключение режимов, выбор серверов и открытие страниц из Shortcuts, AppleScript, Raycast, Alfred или скрипта. |
 | [Аудит туннеля и маршрутов (macOS)](docs/network-audit.md) | Наблюдение за маршрутами и DNS только для чтения, записи об изменениях и пределы восстановления. |
 | [Оформление](docs/appearance.md) | Светлая и тёмная темы, цвета акцента, их контрастность и место хранения выбора. |
-| [Терминология](docs/terminology.md) | Слова, которые использует приложение, на английском, упрощённом и традиционном китайском и русском. |
+| [Терминология](docs/terminology.md) | Слова, которые использует приложение, на английском, упрощённом и традиционном китайском, русском и персидском. |
 | [Расширение для браузера](browser-extension/README.md) | Установка, настройка и проверка расширения. |
 | [Архитектура](docs/research-architecture.md) | Устройство проекта и технические решения. |
 | [Список изменений](CHANGELOG.md) | Состав выпусков и примечания о совместимости. |

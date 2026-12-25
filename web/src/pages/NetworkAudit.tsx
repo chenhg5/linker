@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronRight, Copy, Info, RefreshCw } from "lucide-react";
 import { api, type NetworkAuditReport, type NetworkSnapshot } from "../api";
-import { dateLocale, isZh, useT } from "../i18n";
+import { chain, dateLocale, isZh, useT } from "../i18n";
 import { PageHeader, useToast } from "../components/ui";
 
 const findingKeys = {
@@ -201,7 +201,7 @@ export default function NetworkAudit() {
                         key={name}
                         left={name}
                         right={<span className={e.status === "failed" ? "text-bad" : ""}>{e.status in statusKeys ? t(statusKeys[e.status as keyof typeof statusKeys]) : e.status}</span>}
-                        sub={`${e.before?.join(", ") || "DHCP"} → ${e.installed?.join(", ") || "—"}${e.error ? " · " + e.error : ""}`}
+                        sub={`${chain(lang, [e.before?.join(", ") || "DHCP", e.installed?.join(", ") || "—"])}${e.error ? " · " + e.error : ""}`}
                       />
                     ))}
                   {session?.active && (
@@ -253,7 +253,7 @@ function Line({ left, right, sub }: { left: React.ReactNode; right?: React.React
     <div className="border-t border-line/60 py-2.5 text-[13px]">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-all">{left}</span>
-        <span className="min-w-0 break-all text-right text-muted">{right}</span>
+        <span className="min-w-0 break-all text-end text-muted">{right}</span>
       </div>
       {sub && <div className="selectable mt-0.5 break-all font-mono text-[12px] text-muted">{sub}</div>}
     </div>

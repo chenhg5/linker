@@ -3921,7 +3921,7 @@ async function interactions(browser, base, api, shots) {
       await page.locator("main button", { hasText: /^English$/ }).click();
       await until(async () => (await page.locator("main h1").innerText()) === "Settings", "back to English");
       // No choice saved: the first of the system's languages the app has.
-      for (const [locale, want] of [["ru-RU", "Настройки"], ["fr-FR", "Settings"]]) {
+      for (const [locale, want] of [["ru-RU", "Настройки"], ["fa-IR", "تنظیمات"], ["fr-FR", "Settings"]]) {
         const ctx = await browser.newContext({ locale, viewport: { width: 1100, height: 800 } });
         try {
           await ctx.addInitScript(() => localStorage.setItem("linker.onboarding", "done"));
@@ -3932,6 +3932,26 @@ async function interactions(browser, base, api, shots) {
           await ctx.close();
         }
       }
+    });
+
+    await step(page, problems, shots, "Settings: فارسی mirrors the page (sidebar right, arrows turned), addresses stay left to right, and back", async () => {
+      await go("settings");
+      await page.locator("main button", { hasText: /^فارسی$/ }).click();
+      await until(async () => (await page.locator("main h1").innerText()) === "تنظیمات", "Persian title");
+      const state = await page.evaluate(() => {
+        const side = document.querySelector("aside").getBoundingClientRect();
+        return { lang: document.documentElement.lang, dir: document.documentElement.dir, saved: localStorage.getItem("linker.lang"), right: Math.round(innerWidth - side.right), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      if (state.lang !== "fa" || state.dir !== "rtl" || state.saved !== "fa" || state.right !== 0 || state.wide) throw new Error(JSON.stringify(state));
+      await go("home");
+      const home = await page.evaluate(() => ({
+        arrow: getComputedStyle(document.querySelector("main .lucide-chevron-right")).scale,
+        mono: getComputedStyle(document.querySelector("main .font-mono")).unicodeBidi,
+      }));
+      if (home.arrow !== "-1 1" || home.mono !== "plaintext") throw new Error(JSON.stringify(home));
+      await go("settings");
+      await page.locator("main button", { hasText: /^English$/ }).click();
+      await until(async () => (await page.evaluate(() => document.documentElement.dir)) === "ltr", "left to right again");
     });
 
     await step(page, problems, shots, "Settings: notification switches show the defaults and save", async () => {
@@ -4954,7 +4974,7 @@ rules:
   }
 }
 
-// languageAndKeys: every page in Chinese or Russian shows no English
+// languageAndKeys: every page in Chinese, Russian or Persian shows no English
 // sentences and in English none of theirs (names, addresses and code excepted); dialogs take focus,
 // keep Tab inside, close on Esc and give focus back, and Enter in a field
 // presses the dialog's main button.
@@ -4966,7 +4986,7 @@ const SIMPLIFIED = fs
   .filter((l) => !l.startsWith("#"))
   .join("");
 // The language picker names each language in its own words.
-const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文", "Русский"];
+const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文", "Русский", "فارسی"];
 
 // ruleSets: the Rules page's rule sets card with a list served locally
 // whose address carries tokens in its path and query. The card shows the
@@ -5497,7 +5517,7 @@ async function listenersAndSubRules(browser, base, api, shots) {
 }
 
 async function languageAndKeys(browser, base, api, shots) {
-  for (const lang of ["zh", "zh-TW", "ru", "en"]) {
+  for (const lang of ["zh", "zh-TW", "ru", "fa", "en"]) {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
     await ctx.addInitScript(([l]) => {
       localStorage.setItem("linker.lang", l);
@@ -5527,8 +5547,8 @@ async function languageAndKeys(browser, base, api, shots) {
         const clean = (t) => t.replace(/https?:\/\/\S+|\S+\.\S+|\b[\w-]+:\/\/\S*/g, "");
         const own = texts.filter((t) => !langNames.includes(t));
         const english = (t) => /\b[A-Za-z]{3,}[ ,']+[a-z]{2,}[ ,']+[a-z]{2,}\b/.test(clean(t));
-        if (lang === "en") return own.filter((t) => /[\u4e00-\u9fff\u0400-\u04ff]/.test(t));
-        if (lang === "ru") return own.filter((t) => english(t) || /[\u4e00-\u9fff]/.test(t));
+        if (lang === "en") return own.filter((t) => /[\u4e00-\u9fff\u0400-\u04ff\u0600-\u06ff]/.test(t));
+        if (lang === "ru" || lang === "fa") return own.filter((t) => english(t) || /[\u4e00-\u9fff]/.test(t));
         if (lang === "zh") return own.filter(english);
         // Traditional: no English sentences and no Simplified-only characters.
         return own.filter((t) => english(t) || [...t].some((c) => simplified.includes(c)));
@@ -5538,7 +5558,7 @@ async function languageAndKeys(browser, base, api, shots) {
     const name =
       lang === "zh-TW"
         ? "Traditional Chinese pages show no English sentences or Simplified characters"
-        : `${{ zh: "Chinese", ru: "Russian", en: "English" }[lang]} pages show no text in the other language`;
+        : `${{ zh: "Chinese", ru: "Russian", fa: "Persian", en: "English" }[lang]} pages show no text in the other language`;
     if (found.length) bad(name, [...new Set(found)].slice(0, 12).join("; "));
     else ok(name);
     await ctx.close();
@@ -6018,7 +6038,7 @@ function englishCounts() {
     .slice(start, src.indexOf("\n}\n", start) + 3)
     .replace(/export function format\([^)]*\): string/, "function format(s, vars, lang = 'en')")
     .replace("const forms: Record<string, string> = {};", "const forms = {};");
-  const format = new Function(`${body}; return format;`)();
+  const format = new Function(`const dir = () => "ltr"; ${body}; return format;`)();
   const countVar = /\{(n|count|nodes|groups|rules|p|g|r|total|kept|renamed|days)\}\s+([a-z]+)\b/g;
   const found = [];
   for (const [key, value] of entries) {

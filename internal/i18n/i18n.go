@@ -17,6 +17,7 @@ const (
 	Zh   Lang = "zh"    // Simplified Chinese
 	ZhTW Lang = "zh-TW" // Traditional Chinese, in Taiwan's words
 	Ru   Lang = "ru"    // Russian
+	Fa   Lang = "fa"    // Persian
 )
 
 // Detect picks a language from preferred language tags, most preferred
@@ -35,6 +36,9 @@ func Detect(tags []string) Lang {
 		if tag == "ru" || strings.HasPrefix(tag, "ru-") {
 			return Ru
 		}
+		if tag == "fa" || strings.HasPrefix(tag, "fa-") {
+			return Fa
+		}
 		if tag != "zh" && !strings.HasPrefix(tag, "zh-") {
 			continue
 		}
@@ -50,8 +54,8 @@ func Detect(tags []string) Lang {
 }
 
 // Pick returns the text for l: Simplified Chinese, Traditional Chinese,
-// Russian or English.
-func Pick(l Lang, en, zh, zhTW, ru string) string {
+// Russian, Persian or English.
+func Pick(l Lang, en, zh, zhTW, ru, fa string) string {
 	switch l {
 	case Zh:
 		return zh
@@ -59,6 +63,8 @@ func Pick(l Lang, en, zh, zhTW, ru string) string {
 		return zhTW
 	case Ru:
 		return ru
+	case Fa:
+		return fa
 	}
 	return en
 }

@@ -29,6 +29,9 @@ func TestLangPref(t *testing.T) {
 	if changed, err := setLangPref(home, "ru"); err != nil || !changed || appLang() != i18n.Ru {
 		t.Fatalf("set ru: changed=%v err=%v lang=%q", changed, err, appLang())
 	}
+	if changed, err := setLangPref(home, "fa"); err != nil || !changed || appLang() != i18n.Fa {
+		t.Fatalf("set fa: changed=%v err=%v lang=%q", changed, err, appLang())
+	}
 	if _, err := setLangPref(home, "fr"); err == nil {
 		t.Fatal("unknown language accepted")
 	}

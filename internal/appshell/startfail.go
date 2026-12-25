@@ -82,6 +82,14 @@ func startFailTexts(lang i18n.Lang) startFailText {
 			generic:     "Не удалось запустить Linker: %v\n\nПодробности — в %s.",
 		}
 	}
+	if lang == i18n.Fa {
+		return startFailText{
+			port:        "Linker اجرا نشد: پورت %d این رایانه در اختیار %s است.\n\nLinker برای کنترل خودش به این پورت نیاز دارد. %s را ببندید (یا پورت آن را عوض کنید) و دوباره Linker را باز کنید.",
+			portUnknown: "Linker اجرا نشد: پورت %d این رایانه در اختیار برنامهٔ دیگری است.\n\nLinker برای کنترل خودش به این پورت نیاز دارد. آن برنامه را ببندید و دوباره Linker را باز کنید.",
+			clash:       "\n\nClash Verge و mihomo به‌طور پیش‌فرض از این پورت برای کنترل خارجی (external controller) استفاده می‌کنند؛ آن را می‌توان در تنظیماتشان عوض کرد.",
+			generic:     "Linker اجرا نشد: %v\n\nجزئیات در %s است.",
+		}
+	}
 	return startFailText{
 		port:        "Linker could not start: port %d on this computer is in use by %s.\n\nLinker needs this port for its own control connection. Quit %s (or change the port it uses), then open Linker again.",
 		portUnknown: "Linker could not start: port %d on this computer is in use by another program.\n\nLinker needs this port for its own control connection. Quit the program using it, then open Linker again.",

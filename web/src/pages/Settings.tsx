@@ -431,6 +431,7 @@ export default function Settings() {
                 { value: "zh-TW", label: "繁體中文" },
                 { value: "en", label: "English" },
                 { value: "ru", label: "Русский" },
+                { value: "fa", label: "فارسی" },
               ]}
               onChange={setPref}
             />

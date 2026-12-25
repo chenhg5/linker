@@ -34,9 +34,9 @@ func TestSameKeys(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
-	src := "const en = {\n  \"a\": \"A \\\"q\\\"\",\n};\nconst zh: Record<Key, string> = {\n  \"a\": \"甲\",\n};\nconst zhTW: Record<Key, string> = {\n  \"a\": \"乙\",\n};\nconst ru: Record<Key, string> = {\n  \"a\": \"А\",\n};\n"
+	src := "const en = {\n  \"a\": \"A \\\"q\\\"\",\n};\nconst zh: Record<Key, string> = {\n  \"a\": \"甲\",\n};\nconst zhTW: Record<Key, string> = {\n  \"a\": \"乙\",\n};\nconst ru: Record<Key, string> = {\n  \"a\": \"А\",\n};\nconst fa: Record<Key, string> = {\n  \"a\": \"ا\",\n};\n"
 	d, err := Parse(src)
-	if err != nil || d[i18n.En]["a"] != `A "q"` || d[i18n.Zh]["a"] != "甲" || d[i18n.ZhTW]["a"] != "乙" || d[i18n.Ru]["a"] != "А" {
+	if err != nil || d[i18n.En]["a"] != `A "q"` || d[i18n.Zh]["a"] != "甲" || d[i18n.ZhTW]["a"] != "乙" || d[i18n.Ru]["a"] != "А" || d[i18n.Fa]["a"] != "ا" {
 		t.Fatalf("%v %v", d, err)
 	}
 	if _, err := Parse(strings.Replace(src, "zhTW", "zhHK", 1)); err == nil {
@@ -75,25 +75,27 @@ func names(s string) []string {
 	return slices.Compact(out)
 }
 
-// Russian texts use the English text's placeholders, and every count has
-// the four forms Russian needs.
-func TestRussianPlaceholdersAndPlurals(t *testing.T) {
+// Every Russian and Persian text uses the English text's placeholders, and
+// its counts have the plural forms the language needs.
+func TestPlaceholdersAndPlurals(t *testing.T) {
 	d, err := Load(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, ru := range d[i18n.Ru] {
-		if en := d[i18n.En][k]; !slices.Equal(names(en), names(ru)) {
-			t.Errorf("%s: placeholders %v, the English text has %v", k, names(ru), names(en))
-		}
-		forms := map[string]int{}
-		for _, m := range pluralForm.FindAllStringSubmatch(ru, -1) {
-			forms[m[1]]++
-		}
-		n := len(pluralHead.FindAllString(ru, -1))
-		for _, f := range []string{"one", "few", "many", "other"} {
-			if forms[f] != n {
-				t.Errorf("%s: %d counts but %d %q forms", k, n, forms[f], f)
+	for lang, need := range map[i18n.Lang][]string{i18n.Ru: {"one", "few", "many", "other"}, i18n.Fa: {"one", "other"}} {
+		for k, text := range d[lang] {
+			if en := d[i18n.En][k]; !slices.Equal(names(en), names(text)) {
+				t.Errorf("%s %s: placeholders %v, the English text has %v", lang, k, names(text), names(en))
+			}
+			forms := map[string]int{}
+			for _, m := range pluralForm.FindAllStringSubmatch(text, -1) {
+				forms[m[1]]++
+			}
+			n := len(pluralHead.FindAllString(text, -1))
+			for _, f := range need {
+				if forms[f] != n {
+					t.Errorf("%s %s: %d counts but %d %q forms", lang, k, n, forms[f], f)
+				}
 			}
 		}
 	}
