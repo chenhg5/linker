@@ -39,17 +39,21 @@ export function Segmented<T extends string>({
   options,
   onChange,
   compact,
+  oneRow,
   disabled,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   compact?: boolean;
+  oneRow?: boolean;
   disabled?: boolean;
 }) {
   return (
     // Longer words (Russian) take a second row rather than being cut off.
-    <div className={`inline-flex min-w-0 max-w-full flex-wrap rounded-lg bg-fg/[0.06] p-0.5 ${disabled ? "opacity-70" : ""}`} aria-busy={disabled || undefined}>
+    // With oneRow they stay in one: the space beside the words shrinks
+    // (a button gets narrower and its word reaches into the padding).
+    <div className={`inline-flex min-w-0 max-w-full ${oneRow ? "" : "flex-wrap"} rounded-lg bg-fg/[0.06] p-0.5 ${disabled ? "opacity-70" : ""}`} aria-busy={disabled || undefined}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -57,7 +61,7 @@ export function Segmented<T extends string>({
           disabled={disabled}
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`h-7 whitespace-nowrap rounded-md ${compact ? "px-2.5" : "px-3.5"} text-[13px] font-medium transition-all ${
+          className={`h-7 ${oneRow ? "flex min-w-0 items-center justify-center" : ""} whitespace-nowrap rounded-md ${compact ? "px-2.5" : "px-3.5"} ${oneRow ? "text-[1em]" : "text-[13px]"} font-medium transition-all ${
             value === o.value ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"
           }`}
         >

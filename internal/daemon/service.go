@@ -2371,7 +2371,8 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 	if req.TimeoutMS > 0 {
 		timeout = time.Duration(req.TimeoutMS) * time.Millisecond
 	}
-	delays, err := s.core.Test(ctx, names, testURL, timeout)
+	// A test the user asked for: automatic groups move to its fastest line.
+	delays, err := s.core.Test(core.UserTest(ctx), names, testURL, timeout)
 	if err != nil {
 		return api.TestResult{}, errorf(api.CodeUnavailable, "", "%v", err)
 	}
