@@ -1185,6 +1185,131 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Apps: block when Linker is off (Windows, made up): lock button, popover, update notice, Home line", async () => {
+      // The daemon here cannot block apps (Linux), so the app list and the
+      // block's state are stand-ins; the requests the page sends are checked.
+      const now = new Date().toISOString();
+      let blocked = ["Discord"];
+      let stale = [];
+      const sent = [];
+      const apps = () => ({
+        apps: [
+          { name: "Discord", path: "C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0.9\\Discord.exe", match: "Discord.exe", route: "follow", last_seen: now, last_host: "discord.com", via: "DIRECT", blocked: blocked.includes("Discord") },
+          { name: "Linker", path: "C:\\Users\\me\\AppData\\Local\\Programs\\Linker\\Linker.exe", match: "Linker.exe", route: "follow", last_seen: now, self: true },
+          { name: "Telegram", path: "C:\\Program Files\\Telegram Desktop\\Telegram.exe", match: "Telegram.exe", route: "follow", last_seen: now, last_host: "telegram.org", via: "DIRECT", blocked: blocked.includes("Telegram") },
+          { name: "WeChat", path: "C:\\Program Files\\Tencent\\WeChat\\WeChat.exe", match: "WeChat.exe", route: "direct", last_seen: now, last_host: "weixin.qq.com", via: "DIRECT" },
+        ],
+      });
+      const block = () => ({
+        supported: true,
+        apps: blocked.map((n) => ({ name: n, path: "", folder: n === "Discord" ? "C:\\Users\\me\\AppData\\Local\\Discord" : "C:\\Program Files\\Telegram Desktop", programs: n === "Discord" ? 2 : 1 })),
+        programs: blocked.length * 2,
+        in_sync: stale.length === 0,
+        stale,
+        needs_admin: true,
+        tun_permit: false,
+      });
+      const change = (code, app) => ({ dry_run: false, applied: true, changed: true, revision: "x", summary: code, summary_code: code, summary_args: app ? { app } : { programs: "2" }, status: block() });
+      await page.route("**/v1/apps/icon?*", (route) => route.fulfill({ status: 204 }));
+      await page.route("**/v1/apps", (route) => route.fulfill({ json: apps() }));
+      await page.route("**/v1/appblock/sync", (route) => {
+        sent.push({ sync: true });
+        stale = [];
+        return route.fulfill({ json: change("app.block_sync") });
+      });
+      await page.route("**/v1/appblock", (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ json: block() });
+        const req = route.request().postDataJSON();
+        sent.push(req);
+        blocked = req.off ? blocked.filter((n) => n !== req.name) : [...blocked, req.name];
+        return route.fulfill({ json: change(req.off ? "app.unblock" : "app.block", req.name) });
+      });
+      const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      let width = 1100;
+      const shoot = async (name) => {
+        // Nothing scrolls sideways, also in the narrowest window.
+        const wide = await overflow(page);
+        if (wide.length) throw new Error(`${name} at ${width} px: ${wide.join("; ")}`);
+        for (const v of ["light", "dark"]) {
+          await theme(v);
+          await sleep(200);
+          await page.screenshot({ path: path.join(shots, `${name}-${v}-${width}.png`) });
+        }
+        await theme(was);
+      };
+      const lock = (name) => page.locator(`main [data-app-block="${name}"]`);
+      const popover = page.locator("main [role=dialog]");
+      try {
+        for (const [w, l] of [[1100, "en"], [1100, "zh"], [860, "en"], [860, "zh"]]) {
+          width = w;
+          await page.setViewportSize({ width: w, height: 800 });
+          await page.addInitScript((x) => localStorage.setItem("linker.lang", x), l); // the last one added wins
+          blocked = ["Discord"];
+          stale = [];
+          await go("apps");
+          await lock("Discord").waitFor({ timeout: 8000 });
+          if (await lock("Linker").count()) throw new Error("a lock button for Linker itself");
+          if ((await lock("Discord").getAttribute("class"))?.includes("text-fg/30")) throw new Error("Discord's lock does not show it is on");
+          // A blocked app's popover.
+          await lock("Discord").click();
+          await popover.waitFor();
+          if ((await popover.getByRole("switch").getAttribute("aria-checked")) !== "true") throw new Error("Discord's switch is off");
+          await shoot(`apps-block-on-${l}`);
+          await page.keyboard.press("Escape");
+          // Direct can't be combined with the block.
+          await lock("WeChat").click();
+          await popover.waitFor();
+          if (!(await popover.getByRole("switch").isDisabled())) throw new Error("the switch of a Direct app is enabled");
+          await shoot(`apps-block-direct-${l}`);
+          await page.keyboard.press("Escape");
+          // Turning it on asks the daemon.
+          await lock("Telegram").click();
+          await popover.waitFor();
+          await popover.getByRole("switch").click();
+          await until(() => sent.some((r) => r.name === "Telegram" && !r.off), "the block request");
+          await until(async () => (await popover.getByRole("switch").getAttribute("aria-checked")) === "true", "Telegram's switch on");
+          await page.keyboard.press("Escape");
+          // An update changed Discord's programs: confirm.
+          stale = ["Discord"];
+          await go("apps");
+          const notice = page.locator("main [data-app-block-notice]");
+          await notice.waitFor({ timeout: 8000 });
+          if (!(await notice.innerText()).includes(l === "en" ? "Discord was updated" : "Discord 已更新")) throw new Error(`the ${l} notice: ${await notice.innerText()}`);
+          await shoot(`apps-block-updated-${l}`);
+          await notice.getByRole("button").click();
+          await until(() => sent.some((r) => r.sync), "the sync request");
+          await notice.waitFor({ state: "detached", timeout: 8000 });
+          // Home, Linker off: how many apps have no network.
+          const status = async (route) => {
+            const res = await route.fetch();
+            const st = await res.json();
+            await route.fulfill({ response: res, json: { ...st, running: false, apps_blocked: 2 } });
+          };
+          await page.route("**/v1/status*", status);
+          try {
+            await go("home");
+            await page.locator("main [data-apps-blocked]").waitFor({ timeout: 8000 });
+            await shoot(`home-apps-blocked-${l}`);
+          } finally {
+            await page.unroute("**/v1/status*", status);
+          }
+          sent.length = 0;
+        }
+      } finally {
+        await page.addInitScript(() => localStorage.setItem("linker.lang", "en"));
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await theme(was);
+        await page.unroute("**/v1/apps");
+        await page.unroute("**/v1/appblock/sync");
+        await page.unroute("**/v1/appblock");
+        // The made-up apps' icons stay stood in for until a page without
+        // them is shown: the daemon has none (404).
+        await go("apps").catch(() => {});
+        await page.unroute("**/v1/apps/icon?*");
+      }
+    });
+
     await step(page, problems, shots, "route menu: policy groups first, search by line and subscription (#311)", async () => {
       // The fixture's AI group is the person's own; a site already pointing
       // at it reads as the group, the menu lists it before places and

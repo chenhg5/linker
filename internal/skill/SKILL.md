@@ -169,6 +169,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Use one subscription's lines only (main group and its auto group) | `linker sub use --name tapnow` (`manual`, `all`) | `use_subscription` |
 | Route a site, a kind of site, or everything else | `linker site route --domain openai.com --via auto` | `route_site` |
 | Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |
+| Block an app when Linker is off (Windows; it gets no network unless Linker carries it, also after Linker quits; loopback and the LAN stay open; asks for administrator rights; only when the user asks) | `linker app block --name Discord --dry-run` / `linker app unblock --name Discord` / `linker appblock status` / `linker appblock sync` (after an app update) / `linker appblock clear` | HTTP `POST /v1/appblock` |
 | Name a LAN device | `linker device name --mac 02:00:00:00:00:01 --name TV --dry-run` | HTTP `POST /v1/devices/name` |
 | Route a LAN device | `linker device route --ip 192.168.1.20 --via direct` | `route_device` |
 | Name a LAN device | `linker device name --mac 02:00:00:00:00:01 --name TV` | `name_device` |

@@ -103,6 +103,7 @@ export interface Status {
   route_groups?: string[];
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode (the saved choice)
+  apps_blocked?: number; // apps blocked when Linker is off (Windows)
   // What sends this computer's traffic to a running Linker; "none": neither
   // the system proxy nor enhanced mode (only apps set to use its address).
   capture?: "tun" | "system_proxy" | "none";
@@ -979,6 +980,26 @@ export interface AppInfo {
   via?: string;
   rule?: string;
   gone?: GoneLine; // its rule's line is gone now (route is still node:<it>)
+  blocked?: boolean; // no network unless Linker carries it (GET /v1/appblock)
+  self?: boolean; // Linker itself
+}
+
+// GET /v1/appblock: apps blocked when Linker is off (Windows).
+export interface AppBlockStatus {
+  supported: boolean;
+  apps: { name: string; path: string; folder: string; programs: number; problem?: string }[];
+  programs: number;
+  in_sync: boolean;
+  stale?: string[]; // updated since the filters were set: sync
+  leftover?: number; // blocked programs no listed app asks for: sync
+  needs_admin: boolean;
+  tun_permit: boolean;
+  error?: string;
+}
+
+export interface AppBlockChange extends Change {
+  programs?: string[];
+  status: AppBlockStatus;
 }
 
 export interface Region {
@@ -1305,6 +1326,9 @@ export const api = {
   setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
   setVia: (name: string, via: string) => call<Change>("POST", "/v1/nodes/via", { name, via }),
   routeApp: (name: string, via: string, tmp: Temporary = {}) => call<Change>("POST", "/v1/apps/route", { name, via, ...tmp }),
+  appBlock: () => call<AppBlockStatus>("GET", "/v1/appblock"),
+  blockApp: (name: string, on: boolean) => call<AppBlockChange>("POST", "/v1/appblock", { name, off: !on }),
+  syncAppBlock: () => call<AppBlockChange>("POST", "/v1/appblock/sync", {}),
   temporary: () => call<{ rules: TempRule[] }>("GET", "/v1/temporary"),
   assistant: () => call<AssistantInfo>("GET", "/v1/assistant"),
   setAssistant: (p: AssistantSettings) => call<Change>("PATCH", "/v1/assistant", p),

@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/appblock"
 	"github.com/chenhg5/linker/internal/appicon"
 	"github.com/chenhg5/linker/internal/assistant"
 	"github.com/chenhg5/linker/internal/compile"
@@ -129,6 +130,10 @@ type Config struct {
 	// policies and SUBNET rules instead of asking the OS tools (which
 	// phones do not have); the phone app supplies it.
 	ReadNetwork func(context.Context) (netinfo.Snapshot, error)
+	// AppBlock is the firewall that blocks apps when Linker is off; nil:
+	// the system's (Windows), none on other systems and phones. The
+	// Windows app passes one that asks for administrator rights.
+	AppBlock appblock.Firewall
 }
 
 // Config.Platform inside the phone apps.
@@ -336,8 +341,15 @@ type Service struct {
 	netOv    netOverlay
 	// lanGW is the desktop gateway as the last build planned it and the
 	// last start left it.
-	lanGW        lanGatewayRun
-	gatewayPower gatewayPowerRun
+	lanGW lanGatewayRun
+	// App block (appblock.go): the firewall, and test seams.
+	abFW          appblock.Firewall
+	abSilent      func() bool
+	abScan        func(folder string) ([]string, error)
+	abExists      func(path string) bool
+	abPermitIface string
+	ab            appBlockRun
+	gatewayPower  gatewayPowerRun
 	// forwardSys turns IP forwarding on and off when the core runs in this
 	// (privileged) process; tests replace it.
 	forwardSys lanforward.Backend
@@ -653,6 +665,10 @@ func New(cfg Config) (*Service, error) {
 	if err := lanforward.Restore(cfg.Home, s.forwarding()); err != nil {
 		log.Printf("desktop gateway: pending IP forwarding recovery: %v", err)
 	}
+	s.abFW = cfg.AppBlock
+	if s.abFW == nil && !s.mobile() && !s.server && appblock.Supported() {
+		s.abFW = appblock.System(appblock.FlavorOfficial)
+	}
 	return s, nil
 }
 
@@ -785,7 +801,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	}
 	s.lanGW.plan = s.lanGatewayPlanFor(p)
 	s.lanBound = s.lanAuthAddrs(p)
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANGateway: lanGatewayOptions(s.lanGW.plan), TUNName: s.appBlockTUNName(p), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
@@ -1309,6 +1325,9 @@ func (s *Service) Status() api.Status {
 	st.RouteGroups = routeGroups(s.prof)
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
+	if s.appBlockOn() {
+		st.AppsBlocked = len(s.prof.AppBlock)
+	}
 	st.Capture = s.captureLocked(running, sp)
 	st.DirectDNS = directDNS
 	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
@@ -1488,6 +1507,7 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	s.releaseGatewayPowerLocked()
 	err = s.core.Stop()
 	s.stopLocalForwarding()
+	s.refreshAppBlockPermitLocked() // the core is down: no TUN to let apps through
 	s.recordNetworkRecovery()
 	s.st.Running = false
 	s.hrec = helperRecovery{} // stopped on purpose: nothing to reconnect

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlanBar, urgent } from "../components/SubPlan";
-import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Eye, EyeOff, FileCode2, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Eye, EyeOff, FileCode2, Loader2, Lock, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
 import { api, proxyFailure, type Diagnosis, type Probe } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
@@ -261,6 +261,15 @@ export default function Home() {
                   </button>
                 )}
               </p>
+              {!on && !!status.apps_blocked && (
+                // Apps blocked when Linker is off (Windows) have no network now.
+                <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted" data-apps-blocked>
+                  <Lock size={12} className="shrink-0" />
+                  <button className="truncate hover:underline" onClick={() => goTo("apps")}>
+                    {t("home.appsBlocked", { n: status.apps_blocked })}
+                  </button>
+                </p>
+              )}
             </div>
             <div className="flex shrink-0 gap-6">
               {[

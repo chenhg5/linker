@@ -677,6 +677,18 @@ android:
 
 In the app, Settings → Per-app VPN → Choose apps lists the apps with a launcher icon. Turn on **Show system apps** to list every installed app too, such as Google Play services, the download manager and carrier services; they are marked *System* and come after the others, and the search covers them. Apps already on the list always show, checked. The APKs on GitHub can see every installed app (`QUERY_ALL_PACKAGES`). A Google Play build, when there is one, cannot: Play restricts that permission, so there the picker offers only the apps with a launcher icon. You can still name any package in the profile.
 
+## Windows: block apps when Linker is off
+
+Apps listed here get no network unless Linker carries their traffic, also before Linker starts and after it quits or crashes (loopback and the local network stay open). See [app-block.md](app-block.md).
+
+```yaml
+app_block:
+  - name: Discord
+    path: C:\Users\me\AppData\Local\Discord\app-1.0.9\Discord.exe
+```
+
+`path` is the executable that was marked; the block covers its install folder (for a version folder such as `app-1.0.9`, the folder above it). Each `name` and `path` appears once. The list alone changes nothing on the computer: the Apps page, `linker app block` or `linker appblock sync` sets Windows' filters to match it, with administrator rights. In Direct mode Linker refuses these apps' connections except to the local network. Other systems keep the list and ignore it.
+
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes

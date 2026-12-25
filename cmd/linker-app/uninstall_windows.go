@@ -35,6 +35,7 @@ const uninstallQuitWait = 15 * time.Second
 //  3. The login item that starts this Linker is removed.
 //  4. The Linker Helper service, when installed, is removed; it needs
 //     administrator rights, otherwise the person is told what to run.
+//     So are the filters of apps blocked when Linker is off (UAC).
 //  5. The Start menu shortcut, uninstall entry, CLI shim (only when it is
 //     Linker's CLI) and installed files are removed, and the running
 //     executable deletes itself.
@@ -55,6 +56,7 @@ func uninstallApp(exe, home string) error {
 		log.Printf("uninstall: turned off Linker's system proxy")
 	}
 	removeHelper(exe)
+	clearAppBlock(exe)
 	return wininstall.Uninstall(exe, home)
 }
 

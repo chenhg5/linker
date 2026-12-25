@@ -46,6 +46,9 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 			return api.Change{}, err
 		}
 	}
+	if policy == profile.PolicyDirect && s.blockedApp(req.Name, matches) {
+		return api.Change{}, actFirst(errorf(api.CodeInvalid, "turn the block off first (linker app unblock)", "%s is blocked when Linker is off, so it can't go direct", req.Name))
+	}
 	// A policy group the person chose is named by the app's rules
 	// themselves (PROCESS-NAME,<app>,<group>): no "App:" group of its own,
 	// which would list every node again beside the group (#311).
