@@ -43,6 +43,10 @@ const (
 	// server (core/singbox dnssystem.go). Enhanced mode's direct resolver.
 	TypeDNSSystem       = "linker-dns-system"
 	TypeTailscaleDirect = "linker-tailscale-direct"
+	// TypeXHTTP is a VLESS line over Xray's XHTTP transport, which
+	// sing-box lacks: the embedded core runs it through Xray in the same
+	// process (core/singbox xhttp.go), in builds with the with_xhttp tag.
+	TypeXHTTP = "linker-xhttp"
 
 	// Deferred DIRECT resolves only after the route matcher has chosen
 	// DIRECT.
@@ -80,6 +84,9 @@ const FeatureUnboundDial = "unbound_dial"
 // FeatureSystemDNS: the Helper takes TypeDNSSystem DNS servers.
 const FeatureSystemDNS = "system_dns"
 
+// FeatureXHTTP: the Helper runs TypeXHTTP lines (built with with_xhttp).
+const FeatureXHTTP = "xhttp"
+
 // FeatureSystemProxy: the Helper sets and clears the system proxy when the
 // user may not (SystemProxySetter). macOS only.
 const FeatureSystemProxy = "system_proxy"
@@ -92,6 +99,7 @@ var HelperFeatures = helperFeatures()
 
 func helperFeatures() []string {
 	f := []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS}
+	f = append(f, xhttpFeature...)
 	if HelperSetsSystemProxy {
 		f = append(f, FeatureSystemProxy)
 	}

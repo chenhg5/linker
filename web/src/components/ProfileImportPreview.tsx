@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import type { ImportSetting, ProfileImportResult } from "../api";
 import { Checkbox } from "./ui";
 import { useT } from "../i18n";
+import { skipText } from "../skip";
 
 const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +${xs.length - 8}` : "");
 
@@ -87,7 +88,7 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
         </ul>
       </div>
     )}
-    {result.dropped?.map((item, index) => <div key={index} className="mt-1 text-bad">{t("imp.skipped", item)}</div>)}
+    {result.dropped?.map((item, index) => <div key={index} className="mt-1 text-bad">{skipText(t, item)}</div>)}
     {result.warnings?.map((warning, index) => <div key={index} className="mt-1 text-warn">{warning}</div>)}
   </div>;
 }

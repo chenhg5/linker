@@ -849,7 +849,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// A Helper that does not take an unbound line would refuse it.
 		NoUnboundDial: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureUnboundDial),
 		// Nor one that does not know the system resolver's stand-in.
-		NoSystemDNS: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureSystemDNS)})
+		NoSystemDNS: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureSystemDNS),
+		// Nor XHTTP lines, from a Helper without them.
+		NoXHTTP: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureXHTTP)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -2066,7 +2068,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	defer s.mu.Unlock()
 	parsed, err := node.ParseSubscription([]byte(req.Text))
 	if err != nil {
-		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, Clash YAML or sing-box JSON", "%v", err)
+		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, Clash YAML, sing-box JSON or a WireGuard .conf", "%v", err)
 	}
 	p := s.prof.Clone()
 	taken := map[string]bool{profile.PolicyDirect: true, profile.PolicyReject: true}
@@ -2131,7 +2133,24 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 			res.Change = unchanged(sum(api.SumNodesImported, "imported %d node(s)", "count", 0).change(api.Change{DryRun: req.DryRun, Applied: !req.DryRun, Revision: s.rev}))
 			return res, nil
 		}
-		return res, errorf(api.CodeBadRequest, "", "nothing to import (%d skipped)", len(parsed.Skipped))
+		if req.DryRun && len(res.Skipped) > 0 {
+			// A preview says why each one was skipped (an XHTTP line, an
+			// AmneziaWG configuration): not an error with a bare count.
+			res.Change = unchanged(sum(api.SumNodesImported, "imported %d node(s)", "count", 0).change(api.Change{DryRun: true, Revision: s.rev}))
+			return res, nil
+		}
+		e := errorf(api.CodeBadRequest, "", "nothing to import (%d skipped)", len(res.Skipped))
+		for _, sk := range res.Skipped {
+			e.Details = append(e.Details, sk.Item+": "+sk.Reason)
+		}
+		if len(res.Skipped) > 0 {
+			first := res.Skipped[0]
+			e.Message = "nothing to import: " + first.Item + ": " + first.Reason
+			if len(res.Skipped) > 1 {
+				e.Message += fmt.Sprintf(" (and %d more skipped)", len(res.Skipped)-1)
+			}
+		}
+		return res, e
 	}
 	// Make the new nodes selectable right away.
 	for i := range p.Groups {

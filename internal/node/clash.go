@@ -269,7 +269,17 @@ func FromClash(p ClashProxy) (*Node, error) {
 			n.Transport.Path = paths[0]
 		}
 	case "xhttp", "splithttp":
-		return nil, fmt.Errorf("clash proxy %q: the xhttp transport is not supported by the sing-box core", n.Name)
+		if n.Type != TypeVLESS {
+			return nil, unsupported(SkipXHTTP, "clash proxy %q: uses the XHTTP transport, which Linker supports for VLESS only", n.Name)
+		}
+		if !XHTTPBuilt {
+			return nil, unsupported(SkipXHTTP, "clash proxy %q: uses the XHTTP transport, which this build of Linker can't connect with", n.Name)
+		}
+		tr, err := clashXHTTP(p.sub("xhttp-opts"))
+		if err != nil {
+			return nil, fmt.Errorf("clash proxy %q: %w", n.Name, err)
+		}
+		n.Transport = tr
 	default:
 		return nil, fmt.Errorf("clash proxy %q: unsupported network %q", n.Name, network)
 	}
@@ -363,7 +373,7 @@ func clashPeer(p ClashProxy) (WireGuardPeer, error) {
 // itself, or several under peers.
 func clashWireGuard(p ClashProxy) (*WireGuard, error) {
 	if len(p.sub("amnezia-wg-option")) > 0 {
-		return nil, fmt.Errorf("AmneziaWG is not supported")
+		return nil, unsupported(SkipAmneziaWG, "an AmneziaWG line, which Linker can't connect with yet (plain WireGuard and VLESS lines work)")
 	}
 	w := &WireGuard{PrivateKey: p.str("private-key"), MTU: p.int("mtu")}
 	for _, ip := range []string{p.str("ip"), p.str("ipv6")} {
