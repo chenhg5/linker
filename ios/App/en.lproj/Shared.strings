@@ -57,6 +57,7 @@
 "asst.keyStorePhone" = "Kept encrypted in Linker's storage on this phone. Linker never shows it again.";
 "asst.lanOff" = "The assistant is off on this web page. To allow it, run this on the router:";
 "asst.model" = "Model";
+"asst.modelHint" = "The id as the service lists it, e.g. gpt-5, deepseek-chat or qwen-plus. Several ids, separated by commas: the first is used, the next only when the service says it has no model by the earlier name.";
 "asst.month" = "about ${cost} this month";
 "asst.newChat" = "New chat";
 "asst.note.applied" = "You applied the change";
@@ -675,7 +676,11 @@
 "reason.assistant.lan_off" = "The assistant is off for this web page";
 "reason.assistant.lan_off.hint" = "Turn it on on the router: linker assistant set --lan-web";
 "reason.assistant.limit" = "The assistant stopped at its limit for one answer";
+"reason.assistant.model_bad" = "Linker refused the model id “{model}”: it is too long or has a character model ids don't have";
+"reason.assistant.model_bad.hint" = "Copy the ids from the service's model list; separate several with commas.";
 "reason.assistant.model_changed" = "This chat used another model. Start a new chat.";
+"reason.assistant.model_missing" = "The model service says it has no model named {model} (HTTP {status}: {detail})";
+"reason.assistant.model_missing.hint" = "Check the service's model list and copy the id exactly.";
 "reason.assistant.network" = "Can't reach the model service";
 "reason.assistant.not_setup" = "The assistant has no API key or model yet";
 "reason.assistant.not_setup.hint" = "Set it up on the AI assistant page.";

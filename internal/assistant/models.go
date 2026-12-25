@@ -1,7 +1,9 @@
 package assistant
 
 import (
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/chenhg5/linker/internal/api"
 )
@@ -77,4 +79,35 @@ func fallbackOK(model string) bool {
 		}
 	}
 	return false
+}
+
+// MaxModels is how many model ids one setting may list.
+const MaxModels = 8
+
+// modelList splits a model setting into its ids: separated by commas
+// (also Chinese ones), semicolons or spaces, with quotes around an id
+// dropped, empties and repeats left out. "qwen-plus, qwen-flash" is two.
+func modelList(s string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(",，、;；", r) }) {
+		f = strings.Trim(f, "\"'`“”‘’")
+		if f != "" && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// modelIDOK says whether id can be a model's id: not too long, printable,
+// no quotes. Services use letters, digits and - _ . : / @ +.
+func modelIDOK(id string) bool {
+	if id == "" || len(id) > 200 {
+		return false
+	}
+	for _, r := range id {
+		if !unicode.IsPrint(r) || unicode.IsSpace(r) || strings.ContainsRune("\"'`“”‘’", r) {
+			return false
+		}
+	}
+	return true
 }

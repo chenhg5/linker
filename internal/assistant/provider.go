@@ -3,7 +3,11 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/chenhg5/linker/internal/api"
 )
@@ -106,6 +110,103 @@ type providerError struct {
 	code    string
 	status  int
 	message string
+	// model is the model the call asked for. detail is the service's
+	// own error code and message, cut short and without the key. missing:
+	// the service says it has no model by that name.
+	model, detail string
+	missing       bool
 }
 
 func (e *providerError) Error() string { return e.message }
+
+// httpError is a call an OpenAI-compatible service answered with status
+// (not 200) and body. The body's error code and message are kept, cut
+// short and without the key, except for a refused key: that text can
+// quote part of the key. (Anthropic's errors keep only the status.)
+func httpError(status int, body []byte, model, key string) *providerError {
+	pe := &providerError{code: api.ReasonAssistantProvider, status: status, model: model, message: fmt.Sprintf("the model service answered HTTP %d", status)}
+	if status == 401 || status == 403 {
+		pe.code = api.ReasonAssistantKeyInvalid
+		return pe
+	}
+	pe.detail = errorDetail(body, key)
+	if pe.detail != "" {
+		pe.message += ": " + pe.detail
+	}
+	pe.missing = modelMissing(status, pe.detail)
+	return pe
+}
+
+// errorDetail is "code: message" from an error body in the forms services
+// use: OpenAI's {"error": {"code", "type", "message"}}, Ollama's {"error": "..."} and DashScope's {"code", "message"}. It is ""
+// for anything else (an HTML page, say).
+func errorDetail(body []byte, key string) string {
+	var v struct {
+		Error   json.RawMessage `json:"error"`
+		Code    any             `json:"code"`
+		Message string          `json:"message"`
+	}
+	if json.Unmarshal(body, &v) != nil {
+		return ""
+	}
+	code, msg := word(v.Code), v.Message
+	var inner struct {
+		Code    any    `json:"code"`
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	}
+	var s string
+	if json.Unmarshal(v.Error, &s) == nil {
+		msg = s
+	} else if json.Unmarshal(v.Error, &inner) == nil {
+		if code = word(inner.Code); code == "" {
+			code = inner.Type
+		}
+		msg = inner.Message
+	}
+	d := msg
+	if code != "" && msg != "" {
+		d = code + ": " + msg
+	} else if code != "" {
+		d = code
+	}
+	if len(key) >= 8 {
+		d = strings.ReplaceAll(d, key, "***")
+	}
+	d = strings.Join(strings.FieldsFunc(d, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }), " ")
+	if r := []rune(d); len(r) > 200 {
+		d = string(r[:200]) + "…"
+	}
+	return d
+}
+
+// word is a JSON code (a string or a number) as text.
+func word(v any) string {
+	switch c := v.(type) {
+	case string:
+		return c
+	case float64:
+		return strconv.FormatFloat(c, 'f', -1, 64)
+	}
+	return ""
+}
+
+// modelMissing says whether an answer means "no model by that name":
+// OpenAI and DashScope say model_not_found (DashScope also 400
+// InvalidParameter "Model not exist"), DeepSeek "Model Not Exist", Ollama
+// "model ... not found".
+func modelMissing(status int, detail string) bool {
+	if status != 400 && status != 404 {
+		return false
+	}
+	d := strings.ToLower(detail)
+	if !strings.Contains(d, "model") {
+		return false
+	}
+	for _, w := range []string{"not_found", "not found", "not exist", "no such", "unknown model", "invalid model", "unsupported model"} {
+		if strings.Contains(d, w) {
+			return true
+		}
+	}
+	return false
+}

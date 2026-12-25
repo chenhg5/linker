@@ -57,6 +57,7 @@
 "asst.keyStorePhone" = "加密保存在本手机上 Linker 的存储中，Linker 不会再显示它。";
 "asst.lanOff" = "此网页未开启 AI 助手。如需开启，请在路由器上运行：";
 "asst.model" = "模型";
+"asst.modelHint" = "服务商模型列表里的 ID，例如 gpt-5、deepseek-chat 或 qwen-plus。可填多个，用逗号分隔：先用第一个，服务说没有这个模型时才换下一个。";
 "asst.month" = "本月约 ${cost}";
 "asst.newChat" = "新对话";
 "asst.note.applied" = "你应用了修改";
@@ -675,7 +676,11 @@
 "reason.assistant.lan_off" = "此网页未开启 AI 助手";
 "reason.assistant.lan_off.hint" = "在路由器上开启：linker assistant set --lan-web";
 "reason.assistant.limit" = "单次回答已达到上限，助手已停止";
+"reason.assistant.model_bad" = "Linker 不接受模型 ID “{model}”：太长，或含有模型 ID 不会有的字符";
+"reason.assistant.model_bad.hint" = "请从服务商的模型列表复制 ID；多个 ID 用逗号分隔。";
 "reason.assistant.model_changed" = "这个对话用的是另一个模型，请新建对话。";
+"reason.assistant.model_missing" = "模型服务说没有名为 {model} 的模型（HTTP {status}：{detail}）";
+"reason.assistant.model_missing.hint" = "请查看服务商的模型列表，原样复制 ID。";
 "reason.assistant.network" = "无法连接模型服务";
 "reason.assistant.not_setup" = "AI 助手还没有设置 API 密钥或模型";
 "reason.assistant.not_setup.hint" = "在「AI 助手」页面设置。";
