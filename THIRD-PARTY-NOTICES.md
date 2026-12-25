@@ -12,7 +12,15 @@ Builds with the `with_xhttp` tag (every build `make` produces) link
 the XHTTP transport, which sing-box lacks (`internal/core/singbox/xhttp_xray.go`).
 Only its dispatcher, outbound manager, policy, VLESS client, XHTTP
 (splithttp), TLS and REALITY client code is linked; no Xray server, inbound or
-config loader. Linker does not modify it.
+config loader.
+
+Linker carries one modification, in
+`third_party/xray-core/transport/internet/splithttp/dialer.go`. It lets the
+iOS build limit the receive windows of the HTTP/2 client. The change is in
+`third_party/xray-core-patches/`. `third_party/xray-core` is a copy of the
+linked packages with that patch applied (made by `scripts/xray-vendor.sh`),
+and `go.mod` points to it. The modified file stays under MPL-2.0, and its
+source is in this repository.
 
 Xray-core and REALITY (`github.com/xtls/reality`) are licensed under the
 **Mozilla Public License 2.0**. Neither carries the "Incompatible With

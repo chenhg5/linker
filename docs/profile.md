@@ -157,7 +157,12 @@ proxies:
 - `extra` keeps Xray's own setting names: `xPaddingBytes`, `xPaddingObfsMode`, `xPaddingKey`, `xPaddingHeader`, `xPaddingPlacement`, `xPaddingMethod`, `uplinkHTTPMethod`, `sessionPlacement`, `sessionKey`, `seqPlacement`, `seqKey`, `uplinkDataPlacement`, `uplinkDataKey`, `uplinkChunkSize`, `noGRPCHeader`, `noSSEHeader`, `scMaxEachPostBytes`, `scMinPostsIntervalMs`, `scMaxBufferedPosts`, `scStreamUpServerSecs` and `xmux` (`maxConcurrency`, `maxConnections`, `cMaxReuseTimes`, `hMaxRequestTimes`, `hMaxReusableSecs`, `hKeepAlivePeriod`). Others, such as `downloadSettings`, are left out with a warning; the profile keeps them.
 - XHTTP works with VLESS only. `flow: xtls-rprx-vision` does not work over XHTTP and is left out, with a warning. UDP goes to one destination per connection (XUDP over the line).
 - XHTTP lines export as share links and Clash (`node export`), not as sing-box JSON. Xray's mihomo-only names have no Clash form and are left out of a Clash export.
-- On iPhone and iPad the Packet Tunnel caps XHTTP's buffers (128 KB packet-up posts, 64 KB per connection inside Xray) for its memory limit; a line's own `scMaxEachPostBytes` still wins.
+- On iPhone and iPad the Packet Tunnel caps XHTTP's buffers to stay under its memory limit:
+  - packet-up posts are limited to 128 KB; a line's own `scMaxEachPostBytes` still takes precedence;
+  - each connection gets 64 KB inside Xray;
+  - HTTP/2 downloads get 256 KB per stream and 1 MB per HTTP/2 connection.
+
+  The defaults are 4 MiB per stream and 1 GiB per HTTP/2 connection. Fast downloads can go a little slower when the phone reads them slowly.
 - Builds without the `with_xhttp` tag skip XHTTP links and Clash proxies at import, with the code `xhttp`. XHTTP lines already in a profile are kept, but they refuse connections with a warning so the rest of the profile still works. An older Linker Helper in enhanced mode does the same.
 
 **ShadowTLS** (v2, v3) wraps a shadowsocks node; Linker adds a ShadowTLS outbound named `<node>/shadow-tls` that the node dials through. From Clash: `plugin: shadow-tls` with `plugin-opts: {host, password, version}`; from Shadowrocket links: the `shadow-tls=` parameter.

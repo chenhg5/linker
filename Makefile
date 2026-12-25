@@ -23,7 +23,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: helper-revision build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e bench gateway-e2e server-e2e ui-smoke ios-framework ios-project ios-build ios-screenshots ios-archive android-aar
+.PHONY: helper-revision build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e bench gateway-e2e server-e2e ui-smoke ios-framework ios-project ios-build ios-screenshots ios-archive android-aar xray-vendor
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -43,6 +43,7 @@ test:
 	# xray-core's XHTTP code has data races of its own, so its end-to-end
 	# tests skip under -race and run here without it.
 	go test -count=1 -tags "$(TAGS)" -run XHTTP ./internal/core/singbox
+	go test -count=1 -tags "$(TAGS),with_low_memory" -run XHTTP ./internal/core/singbox
 
 check: vet test
 
@@ -99,6 +100,11 @@ bench: build
 # changing code that runs in the Helper; a test fails while it is stale.
 helper-revision:
 	go run ./internal/helperrev/gen
+
+# third_party/xray-core: the Xray-core packages Linker links, patched
+# (scripts/xray-vendor.sh). Rerun after changing its version or imports.
+xray-vendor:
+	TAG_SETS="$(TAGS) $(IOS_TAGS) $(ANDROID_TAGS)" sh scripts/xray-vendor.sh
 
 # Router mode (profile gateway) end to end: a LAN device namespace behind a
 # "router" namespace running Linker (scripts/gateway-e2e). Linux, root.

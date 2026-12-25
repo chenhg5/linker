@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/xtls/xray-core/app/dispatcher"
 	"github.com/xtls/xray-core/app/proxyman"
 	_ "github.com/xtls/xray-core/app/proxyman/inbound"
@@ -261,17 +262,20 @@ func TestXHTTPThroughXray(t *testing.T) {
 			if _, err := io.ReadFull(resp.Body, make([]byte, 1000)); err != nil {
 				t.Fatal(err)
 			}
-			conns, err := c.Connections()
-			resp.Body.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
+			// The counters can trail the bytes the client has read.
+			var conns []core.Connection
 			var found bool
-			for _, cn := range conns {
-				if len(cn.Chain) > 0 && cn.Chain[len(cn.Chain)-1] == tc.name && cn.Upload > 0 && cn.Download >= 1000 {
-					found = true
+			for deadline := time.Now().Add(2 * time.Second); !found && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+				if conns, err = c.Connections(); err != nil {
+					t.Fatal(err)
+				}
+				for _, cn := range conns {
+					if len(cn.Chain) > 0 && cn.Chain[len(cn.Chain)-1] == tc.name && cn.Upload > 0 && cn.Download >= 1000 {
+						found = true
+					}
 				}
 			}
+			resp.Body.Close()
 			if !found {
 				t.Errorf("no connection on %s with traffic: %+v", tc.name, conns)
 			}
