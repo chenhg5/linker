@@ -121,7 +121,7 @@ One word per concept, the ones Russian users of proxy clients know.
 | Enhanced mode | расширенный режим | TUN. |
 | Advanced | Дополнительно | |
 | System proxy | системный прокси | |
-| Rule / Global / Direct (modes) | По правилам / Глобальный / Напрямую | |
+| Rule / Global / Direct (modes) | Правила / Глобально / Напрямую | |
 | Network check | проверка сети | |
 | Tunnel audit | аудит туннеля | |
 | Temporary rule / route | временное правило / временный маршрут | |

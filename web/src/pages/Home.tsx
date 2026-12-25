@@ -194,6 +194,9 @@ export default function Home() {
     { value: "global", label: t("home.mode.allShort"), body: t("home.mode.allBody") },
     { value: "direct", label: t("home.mode.pause"), body: t("home.mode.pauseBody") },
   ];
+  // Longer words (Russian) need a wider middle card and smaller type in a
+  // narrow window, to stay in one row.
+  const longModes = modes.reduce((n, m) => n + m.label.length, 0) > 20;
   const mode = modes.find((m) => m.value === (modeBusy ?? status.mode)) ?? modes[0];
 
   return (
@@ -301,7 +304,7 @@ export default function Home() {
         </section>
 
         {/* Location, mode, network check */}
-        <div className="grid shrink-0 grid-cols-3 gap-3.5">
+        <div className={`grid shrink-0 gap-3.5 ${longModes ? "grid-cols-3 max-[1060px]:grid-cols-[minmax(0,1.05fr)_minmax(0,1.35fr)_minmax(0,1fr)]" : "grid-cols-3"}`}>
           <div className="card flex flex-col p-4 transition-shadow has-[[data-line-card]:hover]:shadow-[0_0_0_1px_rgb(var(--accent2)/0.5)]">
             <button onClick={() => goTo("locations")} className="flex flex-col text-left" data-line-card>
             <div className="flex items-center justify-between text-[12px] text-muted">
@@ -321,10 +324,12 @@ export default function Home() {
             {active && !direct && <ExitIP ip={node ? regions[node]?.ip : undefined} />}
           </div>
           <div className="card p-4">
-            <div className="text-[12px] text-muted">{t("home.how")}</div>
-            <div className="mt-2.5 flex max-w-full items-center gap-2 overflow-hidden" data-mode-control>
-              <Segmented compact value={mode.value} options={modes} onChange={setMode} disabled={!!modeBusy} />
-              {modeBusy && <Loader2 size={14} className="shrink-0 animate-spin text-muted" aria-label={t("home.modeChanging")} data-mode-busy />}
+            <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+              {t("home.how")}
+              {modeBusy && <Loader2 size={14} className="shrink-0 animate-spin" aria-label={t("home.modeChanging")} data-mode-busy />}
+            </div>
+            <div className={`mt-2.5 flex max-w-full items-center gap-2 overflow-hidden text-[13px] ${longModes ? "max-[1060px]:text-[11.5px] max-[930px]:text-[11px]" : ""}`} data-mode-control>
+              <Segmented compact oneRow value={mode.value} options={modes} onChange={setMode} disabled={!!modeBusy} />
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
             {status.network_policy && (
@@ -576,12 +581,12 @@ function NetCheck({ on, lineDown }: { on: boolean; lineDown?: boolean }) {
   };
   return (
     <section className="card flex flex-col p-4">
-      <div className="flex items-center justify-between text-[12px] text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 whitespace-nowrap text-[12px] text-muted">
         <span className="flex items-center gap-1.5">
-          <Stethoscope size={13} /> {t("net.title")}
+          <Stethoscope size={13} className="shrink-0" /> {t("net.title")}
         </span>
         <button className="flex items-center gap-1 text-accent2 hover:underline disabled:opacity-50" onClick={run} disabled={busy}>
-          <RefreshCw size={11} className={busy ? "animate-spin" : ""} /> {t("net.again")}
+          <RefreshCw size={11} className={`shrink-0 ${busy ? "animate-spin" : ""}`} /> {t("net.again")}
         </button>
       </div>
       <div className="mt-2.5 flex items-center gap-2 text-[14px] font-semibold">
@@ -642,23 +647,26 @@ function ExitIP({ ip }: { ip?: string }) {
   };
   const label = hidden ? t("home.exitIPShow") : t("home.exitIPHide");
   return (
-    <div className="mt-2.5 flex items-center gap-2 border-t border-line/70 pt-2 text-[11.5px]" data-exit-ip>
+    <div className="mt-2.5 flex flex-wrap items-center gap-x-2 border-t border-line/70 pt-2 text-[11.5px]" data-exit-ip>
       <span className="shrink-0 text-muted">{t("home.exitIP")}</span>
-      <span className={`min-w-0 flex-1 truncate ${ip ? "font-mono tabular-nums" : "text-muted"}`} data-exit-ip-value>
-        {ip ? (hidden ? maskIP(ip) : ip) : t("home.exitIPUnknown")}
+      {/* The address and its button go below the words together when space is short. */}
+      <span className="flex min-w-0 max-w-full flex-auto items-center gap-0.5">
+        <span className={`min-w-0 flex-auto truncate ${ip ? "font-mono tabular-nums" : "text-muted"}`} data-exit-ip-value>
+          {ip ? (hidden ? maskIP(ip) : ip) : t("home.exitIPUnknown")}
+        </span>
+        {ip && (
+          <button
+            className="-my-1 -me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg"
+            onClick={toggle}
+            title={label}
+            aria-label={label}
+            aria-pressed={hidden}
+            data-exit-ip-toggle
+          >
+            {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+          </button>
+        )}
       </span>
-      {ip && (
-        <button
-          className="-my-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg"
-          onClick={toggle}
-          title={label}
-          aria-label={label}
-          aria-pressed={hidden}
-          data-exit-ip-toggle
-        >
-          {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
-        </button>
-      )}
     </div>
   );
 }

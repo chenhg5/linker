@@ -829,7 +829,7 @@ func texts(lang i18n.Lang, name string) text {
 			on: name + " включён · ", off: name + " выключен", turnOn: "Включить " + name, turnOff: "Выключить " + name + " (программы на его порту останутся без сети)",
 			sysProxy: "Сделать системным прокси", tun: "Расширенный режим", tunUnavailable: " (недоступен на этом компьютере)", tunInstall: " (в первый раз спросит пароль администратора)", tunUpgrade: " (сначала обновит Linker Helper)",
 			tunNeedsAdmin: " (нужны права администратора)", restartAdmin: "Перезапустить от имени администратора…",
-			rule: "По правилам", global: "Глобальный", direct: "Напрямую", byPolicy: " (сетевая политика «%s»)",
+			rule: "Правила", global: "Глобально", direct: "Напрямую", byPolicy: " (сетевая политика «%s»)",
 			moreGroups: "Другие группы прокси (%d)…", allMembers: "Все (%d)…", test: "Проверить задержку", timeout: "тайм-аут",
 			copyProxy: "Скопировать команду прокси для терминала", open: "Открыть " + name, quit: "Завершить " + name,
 			helperStale: "⚠ Обновить Linker Helper (нужно этой версии; переподключится сам)…",

@@ -144,8 +144,10 @@ export function RouteControl({
   const shownCountries = countries.filter((c) => has(c.place, c.code));
   const shownLines = bestFirst(lines.filter((l) => has(l.label, l.name, l.sub)), checks);
   const searchable = groups.length + countries.length + lines.length >= 6;
+  // Longer words (Russian) sit closer in a narrow window, to stay in one row.
+  const long = wrap && [...head, ...tail, { label: t("apps.country") }].reduce((n, s) => n + s.label.length, 0) > 55;
   const seg = (active: boolean) =>
-    `flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
+    `flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] ${long ? "max-[1060px]:px-2 max-[930px]:px-1.5 max-[930px]:text-[12px]" : ""} font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
   const button = (s: RouteSeg) => (
     <button key={s.value} className={seg(s.active ? s.active(route) : route === s.value)} onClick={() => onChange(s.value)} disabled={s.disabled}>
       {s.label}
