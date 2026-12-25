@@ -519,6 +519,12 @@ async function sweep(browser, base, theme, width, shots) {
         "DOMAIN-SUFFIX,example.invalid,DIRECT",
         "FINAL,Proxy",
       ].join("\n");
+      // Any file can be chosen: a filter greys out, on macOS, a .json
+      // configuration or a subscription saved without an extension.
+      if ((await dialog.locator("input[type=file]").getAttribute("accept")) !== null) throw new Error("the configuration file button filters files by extension");
+      await dialog.locator("input[type=file]").setInputFiles({ name: "subscribe", mimeType: "application/octet-stream", buffer: Buffer.from("trojan://secret@127.0.0.1:18443#No Extension") });
+      // The file is read asynchronously: wait for the box to fill.
+      await until(async () => (await dialog.locator("textarea").inputValue()) === "trojan://secret@127.0.0.1:18443#No Extension", "a file without an extension filled the box");
       await dialog.locator("input[type=file]").setInputFiles({ name: "example.conf", mimeType: "text/plain", buffer: Buffer.from(conf) });
       await dialog.getByRole("status").filter({ hasText: "Detected Surge" }).waitFor();
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
