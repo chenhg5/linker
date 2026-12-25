@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"sync"
+	"sync/atomic"
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	wgTun "github.com/amnezia-vpn/amneziawg-go/v3/tun"
@@ -42,11 +43,14 @@ type stackDevice struct {
 	packetOutbound chan *buf.Buffer
 	done           chan struct{}
 	closeOnce      sync.Once
-	dispatcher     stack.NetworkDispatcher
-	inet4Address   netip.Addr
-	inet6Address   netip.Addr
-	icmpForwarder  *tun.ICMPForwarder
-	udpForwarder   *tun.UDPForwarder
+	// dispatcher is read without a lock: the stack detaches it (Attach(nil),
+	// holding its own lock) while closing, when a peer's receive routine
+	// may still be writing a packet that needs that lock.
+	dispatcher    atomic.Pointer[dispatcherRef]
+	inet4Address  netip.Addr
+	inet6Address  netip.Addr
+	icmpForwarder *tun.ICMPForwarder
+	udpForwarder  *tun.UDPForwarder
 }
 
 func newStackDevice(options DeviceOptions) (*stackDevice, error) {
@@ -232,10 +236,14 @@ func (w *stackDevice) Write(bufs [][]byte, offset int) (count int, err error) {
 		case header.IPv6Version:
 			networkProtocol = header.IPv6ProtocolNumber
 		}
+		dispatcher := w.dispatcher.Load()
+		if dispatcher == nil {
+			return count, os.ErrClosed
+		}
 		packetBuffer := stack.NewPacketBuffer(stack.PacketBufferOptions{
 			Payload: buffer.MakeWithData(b),
 		})
-		w.dispatcher.DeliverNetworkPacket(networkProtocol, packetBuffer)
+		dispatcher.d.DeliverNetworkPacket(networkProtocol, packetBuffer)
 		packetBuffer.DecRef()
 		count++
 	}
@@ -307,12 +315,18 @@ func (ep *wireEndpoint) Capabilities() stack.LinkEndpointCapabilities {
 	return stack.CapabilityRXChecksumOffload
 }
 
+type dispatcherRef struct{ d stack.NetworkDispatcher }
+
 func (ep *wireEndpoint) Attach(dispatcher stack.NetworkDispatcher) {
-	ep.dispatcher = dispatcher
+	if dispatcher == nil {
+		ep.dispatcher.Store(nil)
+		return
+	}
+	ep.dispatcher.Store(&dispatcherRef{dispatcher})
 }
 
 func (ep *wireEndpoint) IsAttached() bool {
-	return ep.dispatcher != nil
+	return ep.dispatcher.Load() != nil
 }
 
 func (ep *wireEndpoint) Wait() {
