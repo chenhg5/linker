@@ -282,6 +282,9 @@ func run() error {
 	}{
 		{"EQUAL full app ID", matchEqual, inside},
 		{"PREFIX folder", matchPrefix, prefixBytes},
+		{"PREFIX full, no NUL", matchPrefix, inside[:len(inside)-2]},
+		{"PREFIX full, with NUL", matchPrefix, inside},
+		{"PREFIX reversed", matchPrefix, append(append([]byte(nil), inside[:len(inside)-2]...), 'z', 0, 'z', 0, 0, 0)},
 	} {
 		id, err := addBlock(engine, subKey, c.match, c.data)
 		if err != nil {
