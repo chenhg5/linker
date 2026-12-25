@@ -804,7 +804,7 @@ func texts(lang i18n.Lang, name string) text {
 			siteOff: "預設", allow: "不攔截", block: "攔截（不讓開啟）", custom: "自訂",
 			pickGroup: "走這個策略群組", pickCountry: "固定從這裡出去", pickLine: "或者固定用這一條線路", frontApp: "目前的應用程式 · %s",
 			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社群", "telegram": "Telegram",
-				"github": "GitHub", "microsoft": "微軟", "apple": "蘋果服務", "games": "Steam", "ads": "廣告和追蹤", "cn": "國內網站"},
+				"github": "GitHub", "microsoft": "微軟", "apple": "蘋果服務", "games": "Steam", "ads": "廣告和追蹤", "cn": "中國大陸網站", "ru": "俄羅斯網站", "ir": "伊朗網站"},
 		}
 	}
 	if lang == i18n.Zh {
@@ -821,7 +821,7 @@ func texts(lang i18n.Lang, name string) text {
 			siteOff: "默认", allow: "不拦截", block: "拦截（不让打开）", custom: "自定义",
 			pickGroup: "走这个策略组", pickCountry: "固定从这里出去", pickLine: "或者固定用这一条线路", frontApp: "当前应用 · %s",
 			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社交", "telegram": "Telegram",
-				"github": "GitHub", "microsoft": "微软", "apple": "苹果服务", "games": "Steam", "ads": "广告和跟踪", "cn": "国内网站"},
+				"github": "GitHub", "microsoft": "微软", "apple": "苹果服务", "games": "Steam", "ads": "广告和跟踪", "cn": "国内网站", "ru": "俄罗斯网站", "ir": "伊朗网站"},
 		}
 	}
 	return text{
@@ -837,7 +837,7 @@ func texts(lang i18n.Lang, name string) text {
 		siteOff: "Default", allow: "Allow", block: "Block (don't open)", custom: "Custom",
 		pickGroup: "Through a policy group", pickCountry: "Always leave from", pickLine: "Or always this line", frontApp: "Current App · %s",
 		categories: map[string]string{"ai": "AI tools", "google": "Google", "streaming": "Video and music", "social": "Social", "telegram": "Telegram",
-			"github": "GitHub", "microsoft": "Microsoft", "apple": "Apple services", "games": "Steam", "ads": "Ads and trackers", "cn": "Mainland China sites"},
+			"github": "GitHub", "microsoft": "Microsoft", "apple": "Apple services", "games": "Steam", "ads": "Ads and trackers", "cn": "Mainland China sites", "ru": "Russian sites", "ir": "Iranian sites"},
 	}
 }
 

@@ -40,6 +40,8 @@ const icons: Record<string, ReactNode> = {
   games: <Gamepad2 size={17} />,
   ads: <Ban size={17} />,
   cn: <Landmark size={17} />,
+  ru: <Landmark size={17} />,
+  ir: <Landmark size={17} />,
 };
 
 function Tile({ children }: { children: ReactNode }) {
@@ -429,7 +431,7 @@ export default function Sites() {
         </div>
         {data && (
           <Section title={t("rcheck.section")}>
-            <RouteCheckCard running={!!status?.running} />
+            <RouteCheckCard running={!!status?.running} direct={data.categories.filter((c) => c.route === "direct").map((c) => c.id).join()} />
           </Section>
         )}
       </div>

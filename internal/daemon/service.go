@@ -46,6 +46,7 @@ import (
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/region"
 	"github.com/chenhg5/linker/internal/route"
 	"github.com/chenhg5/linker/internal/secretstore"
 	"github.com/chenhg5/linker/internal/sysproxy"
@@ -69,6 +70,10 @@ func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
 // Config configures a Service.
 type Config struct {
+	// Region names the country whose sites a new profile sends directly
+	// (region.System on computers). It is asked only when there is no
+	// profile yet; nil: China. An existing profile never changes.
+	Region func() string
 	// Secrets keeps the WebDAV password and backup passphrase; nil: the
 	// platform's (secretstore.Open), or the file store with
 	// LINKER_SECRETS=file. Tests pass a file store.
@@ -653,7 +658,11 @@ func New(cfg Config) (*Service, error) {
 	p, err := profile.Load(s.profilePath())
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		p = profile.Default()
+		id := region.China
+		if cfg.Region != nil {
+			id = cfg.Region()
+		}
+		p = profile.DefaultFor(id)
 		// 7890 is popular (Clash, SSH tunnels): take the first free port.
 		p.Listen, p.BrowserListen = freeListen(7890, 7899), freeListen(7900, 7909)
 		if err := p.Save(s.profilePath()); err != nil {

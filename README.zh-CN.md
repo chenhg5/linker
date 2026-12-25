@@ -129,7 +129,7 @@ claude mcp add linker -- linker mcp
 | 接口 | 入口 |
 | --- | --- |
 | **发现命令** | `linker schema` 以 JSON 列出命令、参数和退出码。 |
-| **解释分流** | `linker route explain --host example.com` 显示匹配的规则和线路。`linker route check`（网站 › 检查）按 Linker 现在的设置真实访问百度、B 站、Google、YouTube、GitHub、ChatGPT 和 Claude，显示每个的延迟、实际匹配的规则和出口线路，看起来不对时给出提示；只代表本机经代理端口的路径（[会发送什么](docs/privacy.md)）。 |
+| **解释分流** | `linker route explain --host example.com` 显示匹配的规则和线路。`linker route check`（网站 › 检查）按 Linker 现在的设置真实访问几个本地网站（按你的规则选中国、俄罗斯或伊朗的）、Google、YouTube、GitHub、ChatGPT 和 Claude，显示每个的延迟、实际匹配的规则和出口线路，看起来不对时给出提示；只代表本机经代理端口的路径（[会发送什么](docs/privacy.md)）。 |
 | **编辑规则** | `linker rule check --rule ...` 只校验不保存；`linker rule set --index N --rule ...` 原地修改一条；`linker rule types` 列出规则类型和可用策略。 |
 | **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的请求记录，活跃连接带实时速度；`--q 'github -chrome'` 搜索时多个词都要匹配、`-词` 表示排除，`--collapse` 把连续重复的请求合成一行并显示 ×N；请求页也一样，还可以暂停）、`linker request apps`（按应用汇总：活跃连接、当前速度和流量，最快的在前；即请求页的「按应用」视图）、`linker stats show`（按天、按月统计流量，可以按 App 或线路看）、`linker network show`（当前网络和生效的网络策略）、`linker event list`，以及 `linker log list` / `linker log tail`（内核和 Linker 的日志，密钥已隐藏）。`linker diag export` 导出一份不含密钥、可以发给支持人员的诊断报告；加 `--profile 15` 还会记录 Linker 的时间花在哪里（CPU 占用高或卡住时用）。 |
 | **检查实际出口** | `linker node locate` 测量出口国家与城市。 |
