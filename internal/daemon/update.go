@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
 )
@@ -138,7 +139,7 @@ func (s *Service) checkUpdate(ctx context.Context, announce bool) {
 	if check, ok := err.(*update.CheckError); ok {
 		withParse := func(address string, cause error) error {
 			if failed := partial[address]; len(failed) > 0 {
-				return &update.AttemptsError{Attempts: append(failed, update.Attempt{Way: "direct", Err: cause})}
+				return &update.AttemptsError{Attempts: append(failed, update.Attempt{Way: wayDirect, Err: cause})}
 			}
 			return cause
 		}
@@ -282,7 +283,8 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	if err != nil {
 		return fail(err, "", "%v", err)
 	}
-	// Through Linker's own proxy first, then directly (see updateClients).
+	// Through Linker first (the line chosen on Home, then the proxy port),
+	// then directly (see updateClients).
 	// Each way continues what the one before got (update.DownloadProgress).
 	var path string
 	routes := s.updateClients()
@@ -365,20 +367,21 @@ func updateReason(err error) string {
 }
 
 // updateClients are the ways to download an update, in order: through
-// Linker's own proxy while it runs, so GitHub is reached the way the
-// user's rules send it, then directly. Linker's own requests do not go
+// the line chosen on Home while Linker runs with one (its own port for
+// its downloads, as subscriptions retry: whatever the rules say, so a
+// rule that sends GitHub out directly does not leave an update crawling
+// on a network where GitHub is slow, V2EX #333), then through Linker's
+// proxy port, so GitHub is reached the way the user's rules send it,
+// then directly. Linker's own requests do not go
 // through the system proxy, so with only the system proxy on (no enhanced
 // mode) a direct download of GitHub failed or crawled on networks where
 // it is blocked or slow, and the update never finished. A server that
 // stops sending is given up on (update.StallTimeout) for the next way.
 func (s *Service) updateClients() []updateRoute {
 	var out []updateRoute
-	if s.core.Running() {
-		if host, port, err := s.listenHostPort(); err == nil {
-			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-			c := &http.Client{Timeout: 15 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyURL(pu), ResponseHeaderTimeout: 20 * time.Second}}
-			out = append(out, updateRoute{client: c, viaLinker: true})
-		}
+	for _, w := range s.linkerWays() {
+		c := &http.Client{Timeout: 15 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyURL(w.proxy), ResponseHeaderTimeout: 20 * time.Second}}
+		out = append(out, updateRoute{client: c, viaLinker: true, way: w.way})
 	}
 	// Give up waiting for the server's answer after 20 seconds so a
 	// blocked network moves on quickly.
@@ -391,6 +394,52 @@ func (s *Service) updateClients() []updateRoute {
 type updateRoute struct {
 	client    *http.Client
 	viaLinker bool
+	way       string
+}
+
+// linkerWay is a way through Linker's core for its own downloads.
+type linkerWay struct {
+	way   string
+	proxy *url.URL
+}
+
+// Names of the ways in update errors.
+const (
+	wayLine   = "via the line chosen on Home"
+	wayLinker = "via Linker"
+	wayDirect = "direct"
+)
+
+// linkerWays are the ways through Linker while its core runs, in order:
+// its port for its own downloads, which goes out by the line chosen on
+// Home whatever the rules say (only while one is chosen), then the proxy
+// port, by the rules.
+func (s *Service) linkerWays() []linkerWay {
+	if !s.core.Running() {
+		return nil
+	}
+	var out []linkerWay
+	if p := s.fetchVia.Load(); p != nil && *p != "" {
+		out = append(out, linkerWay{wayLine, &url.URL{Scheme: "http", Host: *p, User: url.UserPassword(compile.FetchUser, s.fetchPass)}})
+	}
+	if host, port, err := s.listenHostPort(); err == nil {
+		out = append(out, linkerWay{wayLinker, &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}})
+	}
+	return out
+}
+
+// linkerClients are http clients for linkerWays.
+func (s *Service) linkerClients() []linkerClient {
+	var out []linkerClient
+	for _, w := range s.linkerWays() {
+		out = append(out, linkerClient{w.way, &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(w.proxy)}}})
+	}
+	return out
+}
+
+type linkerClient struct {
+	way    string
+	client *http.Client
 }
 
 // reloadedSince says the core started again after starts was read and
@@ -404,12 +453,17 @@ func (s *Service) reloadedSince(starts uint64) bool {
 }
 
 // updateCheckGet gives every route its own budget. Four 12-second attempts
-// (API and manifest, through Linker and directly) fit in the 60-second check.
+// (API and manifest, through Linker and directly) fit in the 60-second
+// check, and six 9-second ones with the line chosen on Home too.
 // DownloadUpdate's checksum and asset timeouts remain independent of this.
 func (s *Service) updateCheckGet(ctx context.Context, address string, failed *[]update.Attempt) ([]byte, error) {
+	vias := s.linkerClients()
 	budget := s.updateAttemptTimeout
 	if budget <= 0 {
 		budget = 12 * time.Second
+		if len(vias) > 1 {
+			budget = 9 * time.Second
+		}
 	}
 	fetch := func(way string, client *http.Client) ([]byte, error) {
 		attemptCtx, cancel := context.WithTimeout(ctx, budget)
@@ -420,36 +474,45 @@ func (s *Service) updateCheckGet(ctx context.Context, address string, failed *[]
 		}
 		return body, err
 	}
-	if via := s.viaLinker(); via != nil {
-		if body, err := fetch("via Linker", via); err == nil {
+	for _, via := range vias {
+		if ctx.Err() != nil {
+			break
+		}
+		if body, err := fetch(via.way, via.client); err == nil {
 			return body, nil
 		}
 	}
 	if ctx.Err() == nil {
-		if body, err := fetch("direct", s.http); err == nil {
+		if body, err := fetch(wayDirect, s.http); err == nil {
 			return body, nil
 		}
 	}
 	if len(*failed) == 0 {
-		*failed = append(*failed, update.Attempt{Way: "direct", Err: ctx.Err()})
+		*failed = append(*failed, update.Attempt{Way: wayDirect, Err: ctx.Err()})
 	}
 	return nil, &update.AttemptsError{Attempts: *failed}
 }
 
 // updateGet fetches the release information and checksums the way
-// updateClients downloads: through Linker's own proxy first while it
-// runs, then directly.
+// updateClients downloads: through Linker while it runs (the line chosen
+// on Home, then the proxy port), then directly.
 func (s *Service) updateGet(ctx context.Context, u string) ([]byte, error) {
-	via := s.viaLinker()
-	if via == nil {
-		return update.Fetch(ctx, noDowngrade(s.http), u)
-	}
-	body, err := update.Fetch(ctx, noDowngrade(via), u)
-	if err != nil && ctx.Err() == nil {
-		if direct, directErr := update.Fetch(ctx, noDowngrade(s.http), u); directErr == nil {
-			return direct, nil
+	var first error
+	for _, via := range s.linkerClients() {
+		body, err := update.Fetch(ctx, noDowngrade(via.client), u)
+		if err == nil {
+			return body, nil
 		}
-		// Keep the first route's typed failure if neither route works.
+		if first == nil {
+			first = err // keep the first route's typed failure if none works
+		}
+		if ctx.Err() != nil {
+			return nil, first
+		}
+	}
+	body, err := update.Fetch(ctx, noDowngrade(s.http), u)
+	if err != nil && first != nil {
+		return nil, first
 	}
 	return body, err
 }
