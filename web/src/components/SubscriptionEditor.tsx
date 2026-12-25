@@ -24,6 +24,14 @@ const kindName: Record<string, "subEdit.kind.group" | "subEdit.kind.override" | 
 // to keep, renames and flags, with a live preview of the result.
 // onDone gets the subscription's name when its User-Agent changed, so the
 // caller downloads it again with the new one.
+// Why the last update went automatically, by update_via_note.
+const viaFell: Record<string, "subEdit.viaFell.linker" | "subEdit.viaFell.none" | "subEdit.viaFell.pac" | "subEdit.viaFell.unreadable"> = {
+  linker: "subEdit.viaFell.linker",
+  none: "subEdit.viaFell.none",
+  pac: "subEdit.viaFell.pac",
+  unreadable: "subEdit.viaFell.unreadable",
+};
+
 export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription; onClose: () => void; onDone: (refetch?: string) => void }) {
   const { t } = useT();
   const toast = useToast();
@@ -36,12 +44,13 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
   const [rename, setRename] = useState<RenameRule[]>(sub.rename ?? []);
   const [flag, setFlag] = useState(!!sub.flag);
   const [ua, setUA] = useState(sub.user_agent ?? "");
+  const [via, setVia] = useState(sub.update_via ?? "");
   const [preview, setPreview] = useState<SubscriptionPreview>();
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
   const newName = name.trim() !== sub.name ? name.trim() : undefined;
-  const req = (): SubscriptionSet => ({ name: sub.name, interval: interval || "0", filter, exclude, rename: rename.filter((r) => r.pattern), flag, user_agent: ua.trim(), new_name: newName });
+  const req = (): SubscriptionSet => ({ name: sub.name, interval: interval || "0", filter, exclude, rename: rename.filter((r) => r.pattern), flag, user_agent: ua.trim(), update_via: via, new_name: newName });
 
   // A new name: ask the daemon (dry run) what follows it, before saving.
   useEffect(() => {
@@ -78,7 +87,8 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
       const ch = await api.setSubscription(req());
       toast.ok(changeText(ch, t));
       toast.warn(ch.warnings);
-      onDone(!ch.dry_run && ua.trim() !== (sub.user_agent ?? "") ? (newName ?? sub.name) : undefined);
+      // A new User-Agent or way to update: download it again that way.
+      onDone(!ch.dry_run && (ua.trim() !== (sub.user_agent ?? "") || via !== (sub.update_via ?? "")) ? (newName ?? sub.name) : undefined);
     } catch (e) {
       toast.fail(e);
     } finally {
@@ -143,6 +153,21 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
             <input className="field min-w-0 flex-1 font-mono" data-sub-ua placeholder={t("subEdit.uaHint")} value={ua} maxLength={256} spellCheck={false} onChange={(e) => setUA(e.target.value)} />
           </label>
           <div className="ml-[108px] mt-1 text-[12px] text-muted">{t("subEdit.uaNote")}</div>
+        </div>
+        <div>
+          <label className="flex items-center gap-3">
+            <span className="w-24 shrink-0">{t("subEdit.via")}</span>
+            <select className="field w-56" data-sub-via value={via} onChange={(e) => setVia(e.target.value)}>
+              <option value="">{t("subEdit.viaAuto")}</option>
+              <option value="system_proxy">{t("subEdit.viaSystem")}</option>
+            </select>
+          </label>
+          <div className="ml-[108px] mt-1 text-[12px] text-muted">{t("subEdit.viaNote")}</div>
+          {via === "system_proxy" && sub.update_via === "system_proxy" && viaFell[sub.update_via_note ?? ""] && (
+            <div className="ml-[108px] mt-1 text-[12px] text-warn" role="status" data-sub-via-note>
+              {t(viaFell[sub.update_via_note ?? ""])}
+            </div>
+          )}
         </div>
         <label className="flex items-center gap-3">
           <span className="w-24 shrink-0">{t("subEdit.filter")}</span>
