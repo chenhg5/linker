@@ -269,7 +269,17 @@ func FromClash(p ClashProxy) (*Node, error) {
 			n.Transport.Path = paths[0]
 		}
 	case "xhttp", "splithttp":
-		return nil, unsupported(SkipXHTTP, "clash proxy %q: uses the XHTTP transport, which Linker can't connect with yet", n.Name)
+		if n.Type != TypeVLESS {
+			return nil, unsupported(SkipXHTTP, "clash proxy %q: uses the XHTTP transport, which Linker supports for VLESS only", n.Name)
+		}
+		if !XHTTPBuilt {
+			return nil, unsupported(SkipXHTTP, "clash proxy %q: uses the XHTTP transport, which this build of Linker can't connect with", n.Name)
+		}
+		tr, err := clashXHTTP(p.sub("xhttp-opts"))
+		if err != nil {
+			return nil, fmt.Errorf("clash proxy %q: %w", n.Name, err)
+		}
+		n.Transport = tr
 	default:
 		return nil, fmt.Errorf("clash proxy %q: unsupported network %q", n.Name, network)
 	}

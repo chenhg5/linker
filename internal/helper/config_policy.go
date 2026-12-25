@@ -3,6 +3,7 @@ package helper
 import (
 	"errors"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/node"
 	"math"
 	"strings"
 )
@@ -119,6 +120,15 @@ func helperConfigShape() *configShape {
 		"httpupgrade": configObject("type host path", map[string]*configShape{"headers": headers}),
 		"grpc":        configObject("type service_name", nil),
 	})
+	// XHTTP (core.TypeXHTTP): settings Xray reads as numbers, ranges,
+	// strings or booleans; the compiler passes on no others
+	// (node.XHTTPExtraKeys). Nothing here names a file or a program.
+	xhttpExtra := configObject(strings.Join(node.XHTTPExtraKeys, " "), map[string]*configShape{
+		"xmux": configObject(strings.Join(node.XHTTPXMUXKeys, " "), nil),
+	})
+	xhttpTransport := configVariants(map[string]*configShape{
+		"xhttp": configObject("type host path mode", map[string]*configShape{"headers": headers, "extra": xhttpExtra}),
+	})
 	outbound := func(fields string) *configShape {
 		return configObject("type tag server server_port detour domain_resolver inet4_bind_address inet6_bind_address "+fields, map[string]*configShape{"tls": tls, "transport": transport})
 	}
@@ -140,6 +150,8 @@ func helperConfigShape() *configShape {
 		"snell":     outbound("psk version obfs_mode obfs_host"),
 	}
 	outbounds["hysteria2"].fields["obfs"] = configObject("type password", nil)
+	outbounds[core.TypeXHTTP] = outbound("uuid")
+	outbounds[core.TypeXHTTP].fields["transport"] = xhttpTransport
 	for _, typ := range strings.Fields("selector urltest linker-fallback linker-load-balance linker-smart") {
 		outbounds[typ] = configObject("type tag outbounds default url interval idle_timeout tolerance timeout strategy interrupt_exist_connections", nil)
 	}

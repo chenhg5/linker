@@ -412,8 +412,20 @@ func parseStdURI(raw, typ string) (*Node, error) {
 		n.Transport = &Transport{Type: "grpc", ServiceName: q.Get("serviceName")}
 	case "h2", "http":
 		n.Transport = &Transport{Type: "http", Host: q.Get("host"), Path: q.Get("path")}
-	case "xhttp", "splithttp":
-		return nil, unsupported(SkipXHTTP, "%s link uses the XHTTP transport, which Linker can't connect with yet", typ)
+	case "xhttp", "splithttp": // splithttp: XHTTP's older name
+		if typ != TypeVLESS {
+			return nil, unsupported(SkipXHTTP, "%s link uses the XHTTP transport, which Linker supports for VLESS only", typ)
+		}
+		if !XHTTPBuilt {
+			return nil, unsupported(SkipXHTTP, "%s link uses the XHTTP transport, which this build of Linker can't connect with", typ)
+		}
+		tr := &Transport{Type: "xhttp", Host: q.Get("host"), Path: q.Get("path"), Mode: q.Get("mode")}
+		if e := q.Get("extra"); e != "" {
+			if err := tr.setXHTTPExtra([]byte(e)); err != nil {
+				return nil, fmt.Errorf("%s link: xhttp extra: %w", typ, err)
+			}
+		}
+		n.Transport = tr
 	default:
 		return nil, fmt.Errorf("%s link: unsupported transport %q", typ, netType)
 	}

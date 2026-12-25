@@ -12,7 +12,7 @@ import (
 // Codes of lines Linker recognises but cannot connect with. Apps show
 // their own words for them (SkippedItem.Code); Reason stays English.
 const (
-	SkipXHTTP         = "xhttp"          // VLESS/VMess/Trojan over the XHTTP (SplitHTTP) transport
+	SkipXHTTP         = "xhttp"          // VMess/Trojan over XHTTP (SplitHTTP); VLESS too in builds without with_xhttp
 	SkipAmneziaWG     = "amneziawg"      // no longer sent: an AmneziaWG line, before AmneziaWG support
 	SkipAmneziaWGConf = "amneziawg_conf" // no longer sent: an AmneziaWG .conf, before AmneziaWG support
 	SkipAmneziaKey    = "amnezia_key"    // an Amnezia app connection key, vpn://

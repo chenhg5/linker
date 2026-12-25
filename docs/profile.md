@@ -86,7 +86,7 @@ A sing-box JSON config, as the official sing-box apps take as a subscription, or
 | Type | Share link | Clash `type` | Notes |
 |---|---|---|---|
 | `shadowsocks` | `ss://` (SIP002, legacy) | `ss` | all sing-box ciphers, including `2022-blake3-*` (multi-user keys `k1:k2`); plugins `obfs-local`, `v2ray-plugin`; ShadowTLS, see below |
-| `vless` | `vless://` | `vless` | `flow: xtls-rprx-vision`, REALITY, transports `ws` `grpc` `http` (h2) `httpupgrade`; `xhttp` (`splithttp`) is not supported yet and is skipped (see below) |
+| `vless` | `vless://` | `vless` | `flow: xtls-rprx-vision`, REALITY, transports `ws` `grpc` `http` (h2) `httpupgrade` `xhttp` (below) |
 | `vmess` | `vmess://` (v2rayN JSON or URI) | `vmess` | `alter_id`, `global_padding`, `authenticated_length`, the same transports; `security` (`scy`, Clash `cipher`) `auto` over TLS is sent as `aes-128-gcm`, as Clash and mihomo do (the core alone would use `zero`, which Xray-family servers refuse); the profile keeps `auto` |
 | `trojan` | `trojan://` | `trojan` | the same transports |
 | `hysteria2` | `hysteria2://`, `hy2://` | `hysteria2` | `obfs: salamander`, bandwidth, port hopping (below) |
@@ -104,7 +104,7 @@ A WireGuard `.conf` file (as `wg-quick` and most WireGuard servers and apps writ
 
 Lines Linker recognises but cannot connect with yet are skipped with a reason the apps show in their own language (the `code` of each skipped entry):
 
-- `xhttp`: VLESS, VMess or Trojan over the XHTTP (`splithttp`) transport.
+- `xhttp`: VMess or Trojan over the XHTTP (`splithttp`) transport. Linker runs XHTTP for VLESS only (below). Builds without the `with_xhttp` tag also skip VLESS over XHTTP.
 - `amneziawg_15`: an AmneziaWG line or `.conf` that uses 1.5's `J1`-`J3` or `Itime`, which AmneziaWG 2.0 dropped (empty or 0 is fine).
 - `amnezia_key`: an Amnezia app key (`vpn://`); share the connection from the Amnezia app as an AmneziaWG `.conf` instead.
 - `amneziawg`, `amneziawg_conf`: AmneziaWG lines and files, from Linker versions before AmneziaWG support.
@@ -132,6 +132,38 @@ An unknown fingerprint is replaced by `chrome`, with a warning. Share links carr
 proxies:
   - {name: HY2, type: hysteria2, server: h.example.com, port: 443, password: "...", ports: ["20000-30000"], hop_interval: 30s}
 ```
+
+**XHTTP** (VLESS over Xray's `xhttp` transport, formerly `splithttp`; common with REALITY in Russia). sing-box has no XHTTP, so Linker runs these lines through Xray (xray-core, MPL-2.0, see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)) inside the same process: each such line hands its connections straight to its own small Xray instance, which reaches the server through the line's usual dialer (proxy chains, interface binding, DNS). Nothing listens on a port for this, so nothing is reachable from other devices. To the rest of Linker an XHTTP line is a line like any other: rules, groups (Automatic included), delay tests and per-line traffic work as usual.
+
+```yaml
+proxies:
+  - name: RU
+    type: vless
+    server: 1.2.3.4
+    port: 443
+    uuid: "..."
+    tls: {enabled: true, sni: www.example.com, fingerprint: chrome, reality: {public_key: ..., short_id: ...}}
+    transport:
+      type: xhttp
+      path: /xh
+      host: cdn.example.com          # optional
+      mode: auto                     # auto (default), packet-up, stream-up, stream-one
+      headers: {User-Agent: ...}     # optional
+      extra: {xPaddingBytes: "100-1000", xmux: {maxConcurrency: "16-32"}}   # optional, Xray's names
+```
+
+- Share links: `vless://uuid@host:port?type=xhttp&path=/xh&host=...&mode=packet-up&security=reality&pbk=...&sid=...&sni=...&fp=chrome&extra=<URL-encoded JSON>`. `type=splithttp` is read too. Headers in `extra` become `headers`.
+- Clash / mihomo: `network: xhttp` with `xhttp-opts: {path, host, mode, headers, no-grpc-header, x-padding-bytes, sc-max-each-post-bytes, reuse-settings: {max-concurrency, max-connections, c-max-reuse-times, h-max-request-times, h-max-reusable-secs}}`. A line with `download-settings` (downloads from another server) is not imported, with the reason.
+- `extra` keeps Xray's own setting names: `xPaddingBytes`, `xPaddingObfsMode`, `xPaddingKey`, `xPaddingHeader`, `xPaddingPlacement`, `xPaddingMethod`, `uplinkHTTPMethod`, `sessionPlacement`, `sessionKey`, `seqPlacement`, `seqKey`, `uplinkDataPlacement`, `uplinkDataKey`, `uplinkChunkSize`, `noGRPCHeader`, `noSSEHeader`, `scMaxEachPostBytes`, `scMinPostsIntervalMs`, `scMaxBufferedPosts`, `scStreamUpServerSecs` and `xmux` (`maxConcurrency`, `maxConnections`, `cMaxReuseTimes`, `hMaxRequestTimes`, `hMaxReusableSecs`, `hKeepAlivePeriod`). Others, such as `downloadSettings`, are left out with a warning; the profile keeps them.
+- XHTTP works with VLESS only. `flow: xtls-rprx-vision` does not work over XHTTP and is left out, with a warning. UDP goes to one destination per connection (XUDP over the line).
+- XHTTP lines export as share links and Clash (`node export`), not as sing-box JSON. Xray's mihomo-only names have no Clash form and are left out of a Clash export.
+- On iPhone and iPad the Packet Tunnel caps XHTTP's buffers to stay under its memory limit:
+  - packet-up posts are limited to 128 KB; a line's own `scMaxEachPostBytes` still takes precedence;
+  - each connection gets 64 KB inside Xray;
+  - HTTP/2 downloads get 256 KB per stream and 1 MB per HTTP/2 connection.
+
+  The defaults are 4 MiB per stream and 1 GiB per HTTP/2 connection. Fast downloads can go a little slower when the phone reads them slowly.
+- Builds without the `with_xhttp` tag skip XHTTP links and Clash proxies at import, with the code `xhttp`. XHTTP lines already in a profile are kept, but they refuse connections with a warning so the rest of the profile still works. An older Linker Helper in enhanced mode does the same.
 
 **ShadowTLS** (v2, v3) wraps a shadowsocks node; Linker adds a ShadowTLS outbound named `<node>/shadow-tls` that the node dials through. From Clash: `plugin: shadow-tls` with `plugin-opts: {host, password, version}`; from Shadowrocket links: the `shadow-tls=` parameter.
 

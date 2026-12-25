@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -231,6 +232,10 @@ type Options struct {
 	// interface (with a warning), for a core that does not take a line
 	// binding the unspecified address (an older Linker Helper).
 	NoUnboundDial bool
+	// NoXHTTP turns XHTTP lines into lines that refuse connections (with a
+	// warning), for a core that does not run them (a Linker Helper built
+	// without them, or too old to know them).
+	NoXHTTP bool
 	// Self are the paths of Linker's own executable (the app or the
 	// daemon, the CLI is the same file). With IPv6 off in enhanced mode
 	// its own connections are not refused: IPv6 off is for the apps, and
@@ -456,14 +461,21 @@ func (c *compiler) run() (*Result, error) {
 	r := c.r
 	var outbounds, endpoints []any
 	for _, n := range r.Nodes {
-		nc, err := NodeConfig(n)
-		if err != nil {
-			return nil, err
+		var nc *NodeObjects
+		blocked := n.MissingCredentials
+		if c.opt.NoXHTTP && xhttp(n) {
+			c.warn("node %q: the Linker Helper does not run XHTTP lines (update it); the line refuses connections until then", n.Name)
+			nc, blocked = &NodeObjects{Outbounds: []obj{{"type": "block", "tag": n.Name}}}, true
+		} else {
+			var err error
+			if nc, err = NodeConfig(n); err != nil {
+				return nil, err
+			}
 		}
 		for _, w := range nc.Warnings {
 			c.warn("node %q: %s", n.Name, w)
 		}
-		if v := r.Chains[n.Name]; v != "" && !n.MissingCredentials {
+		if v := r.Chains[n.Name]; v != "" && !blocked {
 			// (A node without credentials is a block outbound, which has
 			// no detour: it goes nowhere, through nothing.)
 			// Proxy chain: the node's own connection goes out via v. For a
@@ -1722,11 +1734,65 @@ func NodeConfig(n node.Node) (*NodeObjects, error) {
 			"version": st.Version, "password": st.Password, "tls": t,
 		})
 	}
+	if xhttp(n) {
+		if n.Flow != "" {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("flow %q does not work over xhttp and is left out", n.Flow))
+		}
+		if _, dropped := xhttpExtra(n.Transport.Extra); len(dropped) > 0 {
+			res.Warnings = append(res.Warnings, "xhttp settings not supported and left out: "+strings.Join(dropped, ", "))
+		}
+	}
 	if n.Type == node.TypeSnell && n.Version == 5 {
 		res.Warnings = append(res.Warnings, "snell v5 connects with the v4 protocol, which v5 servers accept")
 	}
 	return res, nil
 }
+
+// xhttpExtra is the part of an xhttp "extra" the core takes
+// (node.XHTTPExtraKeys), and the names of what it leaves out:
+// downloadSettings (a separate download server), settings of newer Xray
+// versions, nested objects where a value belongs.
+func xhttpExtra(extra map[string]any) (obj, []string) {
+	out := obj{}
+	var dropped []string
+	scalar := func(v any) bool {
+		switch v.(type) {
+		case string, bool, float64, int, int64:
+			return true
+		}
+		return false
+	}
+	for k, v := range extra {
+		switch {
+		case k == "xmux":
+			m, ok := v.(map[string]any)
+			if !ok {
+				dropped = append(dropped, k)
+				continue
+			}
+			x := obj{}
+			for xk, xv := range m {
+				if contains(node.XHTTPXMUXKeys, xk) && scalar(xv) {
+					x[xk] = xv
+				} else {
+					dropped = append(dropped, "xmux."+xk)
+				}
+			}
+			if len(x) > 0 {
+				out[k] = x
+			}
+		case contains(node.XHTTPExtraKeys, k) && scalar(v):
+			out[k] = v
+		default:
+			dropped = append(dropped, k)
+		}
+	}
+	sort.Strings(dropped)
+	return out, dropped
+}
+
+// xhttp reports whether n is a line over the xhttp transport.
+func xhttp(n node.Node) bool { return n.Transport != nil && n.Transport.Type == "xhttp" }
 
 // serverPorts turns "20000-30000" into sing-box's "20000:30000".
 func serverPorts(ports []string) []string {
@@ -1865,6 +1931,13 @@ func Outbound(n node.Node) (obj, error) {
 	case node.TypeVLESS:
 		o["type"] = "vless"
 		o["uuid"] = n.UUID
+		if xhttp(n) {
+			// Xray carries it (core.TypeXHTTP); Vision needs a raw TLS
+			// stream, which XHTTP is not, so a flow is left out
+			// (NodeConfig warns).
+			o["type"] = core.TypeXHTTP
+			break
+		}
 		if n.Flow != "" {
 			o["flow"] = n.Flow
 		}
@@ -2105,6 +2178,25 @@ func transportOptions(n node.Node) (obj, error) {
 		}
 		if tr.Path != "" {
 			t["path"] = tr.Path
+		}
+		return t, nil
+	case "xhttp":
+		t := obj{"type": "xhttp"}
+		extra, _ := xhttpExtra(tr.Extra)
+		if tr.Host != "" {
+			t["host"] = tr.Host
+		}
+		if tr.Path != "" {
+			t["path"] = tr.Path
+		}
+		if tr.Mode != "" {
+			t["mode"] = tr.Mode
+		}
+		if len(tr.Headers) > 0 {
+			t["headers"] = tr.Headers
+		}
+		if len(extra) > 0 {
+			t["extra"] = extra
 		}
 		return t, nil
 	case "httpupgrade":
