@@ -867,3 +867,68 @@ dns:
 		t.Fatal("no remote DNS server")
 	}
 }
+
+// V2EX #327: Linker's own retries have a port of their own, on loopback
+// with a password, that goes through the line chosen on Home ahead of
+// every rule; none on the phones or when that line is DIRECT.
+func TestFetchPort(t *testing.T) {
+	fetch := &FetchPort{Listen: "127.0.0.1:19998", Password: "fetch-pw"}
+	y := base + "mode: rule\nrules:\n  - MATCH,DIRECT\n"
+	m := build(t, y, Options{Fetch: fetch})
+	var in map[string]any
+	for _, x := range m["inbounds"].([]any) {
+		if o := x.(map[string]any); o["tag"] == TagFetchIn {
+			in = o
+		}
+	}
+	if in == nil || in["type"] != "mixed" || in["listen"] != "127.0.0.1" || in["listen_port"] != float64(19998) {
+		t.Fatalf("fetch inbound %v", in)
+	}
+	users := in["users"].([]any)
+	if u := users[0].(map[string]any); len(users) != 1 || u["username"] != FetchUser || u["password"] != "fetch-pw" {
+		t.Fatalf("fetch users %v", users)
+	}
+	rules := m["route"].(map[string]any)["rules"].([]any)
+	first := -1
+	for i, x := range rules {
+		r := x.(map[string]any)
+		if r["inbound"] == TagFetchIn {
+			if r["action"] != "route" || r["outbound"] != "Proxy" {
+				t.Fatalf("fetch rule %v", r)
+			}
+			first = i
+			break
+		}
+		if r["action"] == "route" || r["action"] == "reject" {
+			t.Fatalf("a rule routes before the fetch rule: %v", r)
+		}
+	}
+	if first < 0 {
+		t.Fatal("no fetch rule")
+	}
+	// Global mode and Direct mode: the same line.
+	for _, mode := range []string{"global", "direct"} {
+		m := build(t, base+"mode: "+mode+"\n", Options{Fetch: fetch})
+		if !strings.Contains(fmt.Sprint(m["route"]), "inbound:fetch-in outbound:Proxy") {
+			t.Fatalf("%s mode: %v", mode, m["route"])
+		}
+	}
+
+	// Without a line there is nothing to go through.
+	p, _ := profile.Parse([]byte("mode: rule\nrules:\n  - MATCH,DIRECT\n"))
+	r, _ := p.Resolve(nil)
+	res, err := SingBox(r, Options{Fetch: fetch})
+	if err != nil || res.Fetch || strings.Contains(string(res.JSON()), TagFetchIn) {
+		t.Fatalf("no line: fetch=%v %v", res.Fetch, err)
+	}
+	// Nor on a phone, which has no proxy port.
+	p, _ = profile.Parse([]byte(base))
+	r, _ = p.Resolve(nil)
+	if res, err := SingBox(r, Options{Platform: PlatformIOS, Fetch: fetch}); err != nil || res.Fetch {
+		t.Fatalf("phone: fetch=%v %v", res.Fetch, err)
+	}
+	// Only on this computer.
+	if _, err := SingBox(r, Options{Fetch: &FetchPort{Listen: "0.0.0.0:19998", Password: "x"}}); err == nil {
+		t.Fatal("a fetch port open to the network was accepted")
+	}
+}

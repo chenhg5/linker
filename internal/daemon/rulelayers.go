@@ -3,6 +3,8 @@ package daemon
 import (
 	"bytes"
 	"encoding/json"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +82,8 @@ func (s *Service) startCore(cfg []byte) error {
 	s.refreshAppBlockPermitLocked() // a new TUN: let blocked apps through it
 	s.runSetFiles = setFiles
 	s.noteGeoSets(s.builtGeo)
+	fetch := s.builtFetch
+	s.fetchVia.Store(&fetch)
 	s.runDeviceFallback = s.builtDeviceFallback
 	s.runDeviceNetwork = s.builtDeviceNetwork
 	s.deviceFallbackAt = time.Now()
@@ -160,7 +164,56 @@ func (s *Service) retryConfig(cfg []byte, err error) ([]byte, bool) {
 		s.event("start", "this computer would not give the enhanced-mode interface an IPv6 address (%s); enhanced mode runs with IPv4 only", msg[strings.Index(msg, "set ipv6 address"):])
 		return v4, true
 	}
+	if moved, ok := s.moveFetchPort(cfg, err); ok {
+		return moved, true
+	}
 	return s.moveController(cfg, err)
+}
+
+// moveFetchPort is cfg with the fetch port (compile.Options.Fetch) on a
+// new free port, when err says the start could not listen on the one cfg
+// names; the Service keeps the new address for later builds.
+func (s *Service) moveFetchPort(cfg []byte, err error) ([]byte, bool) {
+	var c map[string]any
+	d := json.NewDecoder(bytes.NewReader(cfg))
+	d.UseNumber() // numbers stay as written
+	if d.Decode(&c) != nil {
+		return nil, false
+	}
+	ins, _ := c["inbounds"].([]any)
+	for _, x := range ins {
+		in, _ := x.(map[string]any)
+		if in == nil || in["tag"] != compile.TagFetchIn {
+			continue
+		}
+		host, _ := in["listen"].(string)
+		port, _ := in["listen_port"].(json.Number)
+		old := net.JoinHostPort(host, port.String())
+		if !strings.Contains(err.Error(), old) {
+			return nil, false
+		}
+		addr := privateAddr()
+		for addr == old || addr == s.ctrl || addr == s.ctrlTUN || addr == s.fetchPort || addr == s.fetchPortTUN {
+			addr = privateAddr()
+		}
+		switch old {
+		case s.fetchPort:
+			s.fetchPort = addr
+		case s.fetchPortTUN:
+			s.fetchPortTUN = addr
+		}
+		_, p, _ := net.SplitHostPort(addr)
+		n, _ := strconv.Atoi(p)
+		in["listen"], in["listen_port"] = "127.0.0.1", n
+		moved, merr := json.Marshal(c)
+		if merr != nil {
+			return nil, false
+		}
+		s.builtFetch = addr
+		s.event("start", "the port for Linker's own downloads %s was taken by another program; using %s", old, addr)
+		return moved, true
+	}
+	return nil, false
 }
 
 // moveController is cfg with its stats API on a new free port, when err
