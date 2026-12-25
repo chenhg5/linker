@@ -88,7 +88,10 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
     >
       <p className="mb-2 text-[12px] text-muted">{t("imp.body")}</p>
       <button className="btn-ghost mb-2" disabled={busy} onClick={() => file.current?.click()}>{t("imp.file")}</button>
-      <input ref={file} type="file" accept=".conf,.yaml,.yml,.txt" className="hidden" aria-label={t("imp.file")} onChange={async e => {const selected=e.target.files?.[0];if(selected){if(selected.size>8*1024*1024){toast.fail(t("backup.tooLarge"));}else{try{changeText(await selected.text());}catch{toast.fail(t("backup.readFailed"));}}}e.target.value="";}}/>
+      {/* No accept filter: what is in the file decides (links, base64, Clash,
+          Surge, sing-box JSON), and macOS greys out every file a filter leaves
+          out, a subscription a browser saved without an extension among them. */}
+      <input ref={file} type="file" className="hidden" aria-label={t("imp.file")} onChange={async e => {const selected=e.target.files?.[0];if(selected){if(selected.size>8*1024*1024){toast.fail(t("backup.tooLarge"));}else{try{changeText(await selected.text());}catch{toast.fail(t("backup.readFailed"));}}}e.target.value="";}}/>
       {configuration && <p className="mb-2 text-[12px] text-warn" role="status">{t("imp.replace",{format})}</p>}
       <textarea
         autoFocus
