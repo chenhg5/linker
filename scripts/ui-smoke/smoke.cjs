@@ -3127,10 +3127,16 @@ async function interactions(browser, base, api, shots) {
                 await shot.ctx.close();
               }
             }
-        // Back to Automatic in the edit dialog: saved, and no note.
+        // Back to Automatic in the edit dialog: saved, and no note. A new
+        // way to update downloads the subscription again after the save:
+        // wait for that download, or removing it below races the request.
+        const before = hits;
         await dialog.locator("[data-sub-via]").selectOption("");
         await dialog.getByRole("button", { name: "Save", exact: true }).click();
         await until(async () => { const x = await sub(); return x && !x.update_via && !x.update_via_note; }, "back to automatic");
+        await until(async () => hits > before, "downloaded again after the new way to update");
+        await dialog.waitFor({ state: "detached" });
+        await until(async () => !(await page.locator("main .animate-spin").count()), "the update after saving finished");
       } finally {
         if (await sub()) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Via"] });
         srv.close();
