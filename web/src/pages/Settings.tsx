@@ -10,7 +10,7 @@ import { SearchToggle } from "../components/filters";
 import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, PageLoad, Segmented, Switch, useKept, useToast } from "../components/ui";
-import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
+import { EnhancedState, EnhancedSwitch, HelperUpdateButton } from "../components/Enhanced";
 import { PreviousRow, reloadUpdate, UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
 import { accents, chooseAccent, getAccent, getTheme, isAccent, setTheme, type Accent, type Theme } from "../theme";
@@ -683,6 +683,38 @@ export default function Settings() {
             <Row find={words.strict} title={t("set.tunStrict")} hint={s.tun_strict_route === false ? <span className="text-warn">{t("set.tunStrict.off")}</span> : t("set.tunStrict.hint")}>
               <Switch label={t("set.tunStrict")} on={s.tun_strict_route !== false} disabled={busy} onChange={(v) => save({ tun_strict_route: v })} />
             </Row>
+            {s.tun_kill_switch !== undefined && (
+              <Row
+                anchor="kill-switch"
+                find={words.kill}
+                title={t("set.tunKill")}
+                hint={
+                  s.kill_switch?.blocking ? (
+                    <span className="text-warn">{t("set.tunKill.blocking")}</span>
+                  ) : s.tun_kill_switch && s.kill_switch?.inactive ? (
+                    <span className="text-warn" data-kill-switch-inactive>
+                      {t("set.tunKill.inactive", {
+                        why:
+                          s.kill_switch.inactive === "enhanced_mode_off"
+                            ? t("set.tunKill.why.tun")
+                            : s.kill_switch.inactive === "linker_off"
+                              ? t("set.tunKill.why.off")
+                              : s.kill_switch.error || s.kill_switch.inactive,
+                      })}
+                    </span>
+                  ) : (
+                    t("set.tunKill.hint")
+                  )
+                }
+              >
+                <div className="flex items-center gap-3">
+                  {s.tun_kill_switch && s.kill_switch?.inactive === "helper_outdated" && (
+                    <HelperUpdateButton done={() => api.settings().then(setS, () => {})} />
+                  )}
+                  <Switch label={t("set.tunKill")} on={s.tun_kill_switch} disabled={busy} onChange={(v) => save({ tun_kill_switch: v })} />
+                </div>
+              </Row>
+            )}
             </>
           )}
           </FindSection>

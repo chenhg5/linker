@@ -330,6 +330,8 @@ jobs:
       - name: Download the Go modules (retried)
         shell: bash
         run: sh scripts/go-retry.sh modules
+      - name: nftables (the kill switch checks)
+        run: command -v nft || { sudo apt-get update && sudo apt-get install -y nftables; }
       - name: Enhanced mode end to end
         run: make tun-e2e TUN_E2E_DIR="$RUNNER_TEMP/tun-e2e"
       - name: Make logs readable

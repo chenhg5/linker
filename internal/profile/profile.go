@@ -100,6 +100,12 @@ type Profile struct {
 	TUNStack       string `yaml:"tun_stack,omitempty" json:"tun_stack,omitempty"`
 	TUNMTU         int    `yaml:"tun_mtu,omitempty" json:"tun_mtu,omitempty"`
 	TUNStrictRoute *bool  `yaml:"tun_strict_route,omitempty" json:"tun_strict_route,omitempty"`
+	// TUNKillSwitch (desktop, enhanced mode): while enhanced mode is wanted,
+	// the Helper's firewall lets nothing leave outside Linker, even when the
+	// core is not running (a crash, or the computer starting before Linker).
+	// The local network, DHCP and DNS to the gateway stay allowed. Turning
+	// enhanced mode off, stopping or quitting Linker lifts it. Off by default.
+	TUNKillSwitch bool `yaml:"tun_kill_switch,omitempty" json:"tun_kill_switch,omitempty"`
 	// IPv6 false turns IPv6 off: names resolve to IPv4 only and IPv6
 	// connections are refused (in enhanced mode too: they never go around
 	// the proxy). Absent or true: as before.

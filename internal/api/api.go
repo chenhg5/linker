@@ -1131,6 +1131,12 @@ type Settings struct {
 	TUNStack       *string `json:"tun_stack,omitempty"`
 	TUNMTU         *int    `json:"tun_mtu,omitempty"`
 	TUNStrictRoute *bool   `json:"tun_strict_route,omitempty"`
+	// TUNKillSwitch: enhanced mode lets nothing leave outside Linker, even
+	// while the core is not running. GET always gives it.
+	TUNKillSwitch *bool `json:"tun_kill_switch,omitempty"`
+	// KillSwitch says where the kill switch stands (GET only); absent when
+	// it is off and holds nothing.
+	KillSwitch *KillSwitchStatus `json:"kill_switch,omitempty"`
 	// FakeIPFilter: names that keep real answers while Fake IP is on
 	// (Clash syntax). GET always gives it; a PUT without it keeps it.
 	FakeIPFilter *[]string `json:"fake_ip_filter,omitempty"`
@@ -1207,6 +1213,7 @@ type SettingsPatch struct {
 	TUNStack             *string                       `json:"tun_stack,omitempty"` // system, gvisor or mixed
 	TUNMTU               *int                          `json:"tun_mtu,omitempty"`   // 1280-9000; 0: the core's default
 	TUNStrictRoute       *bool                         `json:"tun_strict_route,omitempty"`
+	TUNKillSwitch        *bool                         `json:"tun_kill_switch,omitempty"`
 	FakeIPFilter         *[]string                     `json:"fake_ip_filter,omitempty"` // replaces the list; [] clears it
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
@@ -2130,3 +2137,25 @@ type DirectDNS struct {
 	Fallbacks       []string  `json:"fallbacks"`
 	FallbackAnswers int64     `json:"fallback_answers,omitempty"`
 }
+
+// KillSwitchStatus is where the kill switch stands. Armed: the firewall
+// lets nothing leave outside Linker. Blocking: armed while the core does
+// not run, so only the local network and Linker itself get out. Error:
+// why it could not be turned on or lifted. Inactive: the setting is on
+// but nothing is protected, and why (KillSwitchInactive*).
+type KillSwitchStatus struct {
+	Armed    bool   `json:"armed"`
+	Blocking bool   `json:"blocking,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Inactive string `json:"inactive,omitempty"`
+}
+
+// Why a kill switch that is turned on protects nothing.
+const (
+	KillSwitchInactiveTUNOff = "enhanced_mode_off" // it works through enhanced mode
+	KillSwitchInactiveOff    = "linker_off"        // Linker is turned off
+	KillSwitchInactiveFailed = "failed"            // arming failed: see Error
+	// The Linker Helper predates the kill switch: updating it (POST
+	// /v1/helper/install, `linker helper update`) fixes this.
+	KillSwitchInactiveHelperOld = "helper_outdated"
+)
