@@ -183,6 +183,13 @@ type Options struct {
 	// wildcard socket cannot ask only other devices for a password, and
 	// a wildcard and a loopback socket on one port collide on Linux).
 	LANAddrs []netip.Addr
+	// LANSources are the on-link prefixes of this computer's networks
+	// (an Ethernet's or Wi-Fi's IPv4 subnet and IPv6 /64s), for a
+	// profile with allow_lan and no LAN password: devices there may use
+	// the proxy ports besides the private ranges every network has
+	// (LocalSourceRanges). The daemon recomputes them when the network
+	// changes.
+	LANSources []netip.Prefix
 	// Network is the same physical-network snapshot used by network policies.
 	Network *netinfo.Snapshot
 	// Selected maps select-group name to the member the user picked.
@@ -351,6 +358,9 @@ type compiler struct {
 	// lanTags are the password-protected LAN inbounds of each proxy
 	// port's inbound (lanInbounds), by that inbound's tag.
 	lanTags map[string][]string
+	// lanOpen are the proxy inbounds allow_lan opens without a password:
+	// they take connections from local networks only (lanSourceRule).
+	lanOpen []string
 	// ruleSets are the route rule sets that route and DNS rules use.
 	ruleSets []any
 	haveSet  map[string]bool
@@ -754,6 +764,12 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		ins = append(ins, obj{"type": x.typ, "tag": x.tag, "listen": h, "listen_port": p})
 		lan = append(lan, c.lanInbounds(x.typ, x.tag, p)...)
+		if c.r.AllowLAN && !lanAuth {
+			c.lanOpen = append(c.lanOpen, x.tag)
+		}
+	}
+	if c.r.AllowLAN && !lanAuth {
+		c.lanOpen = append([]string{TagMixedIn}, c.lanOpen...)
 	}
 	ins = append(ins, lan...)
 	if lanAuth && c.r.LANAuth.Password == "" {
@@ -876,6 +892,73 @@ func LANInboundTag(base string, i int) string { return fmt.Sprintf("%s-lan-%d", 
 // lan_auth, or while its password is missing (a restored public backup):
 // then devices on the network cannot connect, rather than connect without
 // a password.
+// LocalSourceRanges are the sources every network may use the proxy ports
+// from when allow_lan opens them without a password, besides the on-link
+// prefixes of this computer's own networks (Options.LANSources):
+// loopback, the private IPv4 ranges, IPv4 link-local, carrier-grade NAT
+// (100.64.0.0/10, also Tailscale's), IPv6 unique-local (Tailscale's among
+// them) and link-local.
+var LocalSourceRanges = []netip.Prefix{
+	netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("::1/128"),
+	netip.MustParsePrefix("fc00::/7"),
+	netip.MustParsePrefix("fe80::/10"),
+}
+
+// lanSourceRule refuses connections to the proxy ports allow_lan opens
+// without a password from anywhere but a local network: on a computer
+// with a public address (an IPv6 one, as most have now) and no inbound
+// firewall, a port listening on every address is otherwise reachable
+// from far beyond the LAN. nil when there is no such port.
+func (c *compiler) lanSourceRule() obj {
+	if len(c.lanOpen) == 0 {
+		return nil
+	}
+	var cidrs []string
+	seen := map[netip.Prefix]bool{}
+	add := func(p netip.Prefix) {
+		ps := []netip.Prefix{p}
+		if p.Addr().Is4() {
+			// An IPv4 device reaching a dual-stack socket ("::") may
+			// show as an IPv4-mapped IPv6 address.
+			ps = append(ps, netip.PrefixFrom(netip.AddrFrom16(p.Addr().As16()), p.Bits()+96))
+		}
+		for _, p := range ps {
+			if !seen[p] {
+				seen[p] = true
+				cidrs = append(cidrs, p.String())
+			}
+		}
+	}
+	for _, p := range LocalSourceRanges {
+		add(p)
+	}
+	for _, p := range c.opt.LANSources {
+		if p.IsValid() && !coveredBy(p, LocalSourceRanges) {
+			add(p.Masked())
+		}
+	}
+	return obj{"type": "logical", "mode": "and", "rules": []any{
+		obj{"inbound": append([]string(nil), c.lanOpen...)},
+		obj{"source_ip_cidr": cidrs, "invert": true},
+	}, "action": "reject"}
+}
+
+// coveredBy: p lies inside one of ranges.
+func coveredBy(p netip.Prefix, ranges []netip.Prefix) bool {
+	for _, r := range ranges {
+		if r.Bits() <= p.Bits() && r.Contains(p.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *compiler) lanInbounds(typ, base string, port int) []any {
 	a := c.r.LANAuth
 	if !c.r.AllowLAN || a == nil || a.Password == "" {
@@ -1032,6 +1115,11 @@ func (c *compiler) mobileInbounds() []any {
 func (c *compiler) route() (obj, error) {
 	r := c.r
 	var rules []any
+	if rule := c.lanSourceRule(); rule != nil {
+		// First of all: a port open to the network without a password
+		// takes connections from local networks only.
+		rules = append(rules, rule)
+	}
 	if c.ipv6Off() {
 		// IPv6 off: refuse connections to public IPv6 first, before
 		// sniffing. Enhanced mode checks each new connection with the
