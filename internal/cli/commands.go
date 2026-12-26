@@ -847,6 +847,7 @@ func init() {
 				{Name: "tun-mtu", Kind: KindInt, Usage: "enhanced mode's interface MTU, 1280 to 9000 (0: the core's default)"},
 				{Name: "fake-ip-filter", Kind: KindStrings, Usage: "a name that keeps its real answer while Fake IP is on: example.com, +.example.com (with subdomains), .example.com (subdomains only), *.example.com, geosite:<category>, rule-set:<name> (repeatable; replaces the list; '' clears it)"},
 				{Name: "tun-strict-route", Kind: KindOnOff, Usage: "enhanced mode keeps traffic from going around the interface (off only to debug: DNS may leak)"},
+				{Name: "tun-kill-switch", Kind: KindOnOff, Usage: "macOS, Linux: while enhanced mode is on, nothing leaves outside Linker, even when its core is not running (the local network stays reachable); turning enhanced mode off or stopping Linker lifts it"},
 				{Name: "quick-links-trusted", Kind: KindStrings, Usage: "the kinds of linker:// link that still run without asking: a subset of the trusted ones, or none (trust itself is given in the app, when a link asks)", Enum: []string{"mode", "select", "route", "none"}},
 				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
 				{Name: "lan-user", Kind: KindString, Usage: "the username other devices give on the proxy ports (with --lan-password; this computer gives none)"},
@@ -981,7 +982,7 @@ func init() {
 					}
 					req.Android = &a
 				}
-				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow, "hide-dock-icon": &req.HideDockIcon, "update-reminders": &req.UpdateReminders} {
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "tun-kill-switch": &req.TUNKillSwitch, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow, "hide-dock-icon": &req.HideDockIcon, "update-reminders": &req.UpdateReminders} {
 					if v := e.Str(flag); v != "" {
 						b := v == "true"
 						if !b && v != "false" {

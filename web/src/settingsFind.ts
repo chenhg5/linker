@@ -32,6 +32,7 @@ export const words = {
   stack: "tun stack gvisor system mixed 协议栈 協定棧 堆叠 стек پشته",
   mtu: "tun mtu packet size 分片 包大小 размер пакета بسته اندازه",
   strict: "tun strict route leak 严格路由 嚴格路由 泄漏 洩漏 строгая маршрутизация утечка مسیر سخت‌گیرانه نشت",
+  kill: "tun kill switch leak block firewall 断网保护 斷網保護 泄漏 洩漏 блокировка утечка аварийная قطع اضطراری نشت",
   listeners: "listener inbound port users extra 入站 端口 連接埠 входящий порт порты пользователи شنونده پورت ورودی کاربر",
 };
 

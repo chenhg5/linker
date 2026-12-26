@@ -372,6 +372,7 @@ type Service struct {
 	lanGW lanGatewayRun
 	// App block (appblock.go): the firewall, and test seams.
 	abFW          appblock.Firewall
+	ks            killSwitch // the kill switch as last set (killswitch.go)
 	abSilent      func() bool
 	abScan        func(folder string) ([]string, error)
 	abExists      func(path string) bool
@@ -952,6 +953,9 @@ func (s *Service) apply(p *profile.Profile, dry bool, sm summary) (api.Change, e
 }
 
 func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupReason string) (api.Change, error) {
+	if !dry {
+		defer s.syncKillSwitchLocked() // enhanced mode or the kill switch may have changed
+	}
 	clearRestoredMarks(p)
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
@@ -1412,7 +1416,11 @@ func (s *Service) Status() api.Status {
 func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.startLocked(req)
+	ch, err := s.startLocked(req)
+	if !req.DryRun {
+		s.syncKillSwitchLocked()
+	}
+	return ch, err
 }
 
 // startLocked is Start. Callers hold s.mu.
@@ -1572,6 +1580,7 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	s.st.Running = false
 	s.hrec = helperRecovery{} // stopped on purpose: nothing to reconnect
 	s.saveState()
+	s.syncKillSwitchLocked() // stopped on purpose: lifted
 	return proxyOff, perr, err
 }
 
@@ -1631,6 +1640,7 @@ func (s *Service) Resume() error {
 		s.saveState()
 	}
 	s.repairDeadProxyLocked()
+	s.syncKillSwitchLocked() // holds while the core could not start; lifts one nobody wants
 	s.mu.Unlock()
 	return err
 }

@@ -674,6 +674,10 @@ export interface Settings {
   tun_stack?: "system" | "gvisor" | "mixed" | string; // enhanced mode's stack
   tun_mtu?: number; // enhanced mode's MTU, 1280-9000; 0 = the core's default
   tun_strict_route?: boolean; // enhanced mode keeps traffic from going around it
+  tun_kill_switch?: boolean; // macOS, Linux: nothing leaves outside Linker while enhanced mode is on; absent where not offered
+  // Where the kill switch stands (read only). inactive: on but protecting
+  // nothing: "enhanced_mode_off", "linker_off" or "failed" (see error).
+  kill_switch?: { armed: boolean; blocking?: boolean; error?: string; inactive?: "enhanced_mode_off" | "linker_off" | "failed" | string };
   fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];
