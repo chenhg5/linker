@@ -73,6 +73,10 @@ func main() {
 		}
 		return
 	}
+	// The crash guardian (Windows) is this executable with nothing else.
+	if dispatchGuard(os.Args[1:]) {
+		return
+	}
 	// A downloaded update finishing its own install (it replaces the
 	// Linker that started it, then exits) needs nothing else.
 	if handled, err := dispatchFinishUpdate(os.Args[1:]); handled {
@@ -226,6 +230,12 @@ func run() error {
 		Icon:           appIcon,
 		Assets:         application.AssetOptions{Handler: assets},
 		SingleInstance: singleInstance(home, links, jumps),
+		// Wails ends the process on a panic in one of its callbacks, and in
+		// a production build says nothing: keep the reason in app.log.
+		PanicHandler: func(p *application.PanicDetails) {
+			log.Printf("panic: %v\n%s", p.Error, p.FullStackTrace)
+			exitApp(1)
+		},
 		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
 		// docks show Linker's name and icon for the window.
 		// The window may close and be built again later (lightweight mode),
@@ -244,6 +254,9 @@ func run() error {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		OnShutdown: func() {
+			// A quit from here on is on purpose, even if the cleanup
+			// below crashes or hangs.
+			appGuard.Disarm()
 			// Quitting must end: a Linker stuck here would keep the ports
 			// (and, until now, let a second Linker start beside it).
 			time.AfterFunc(quitDeadline, func() {
@@ -328,6 +341,8 @@ func run() error {
 		cancel()
 		return fmt.Errorf("daemon: %w", err)
 	}
+	// From here, a Linker that dies without quitting is started again.
+	armGuard()
 	if elevatedTUN && elevation.IsElevated() {
 		// The person asked for enhanced mode before the UAC restart; turn it
 		// on now that the core can create the interface. A failure is shown
@@ -348,6 +363,9 @@ func run() error {
 	registerLinkScheme()
 
 	quitForUpdate = func() {
+		// The update (or restart) replaces this Linker once it has ended:
+		// the guardian must not start the old one again meanwhile.
+		appGuard.Disarm()
 		time.Sleep(300 * time.Millisecond) // let the API answer first
 		app.Quit()
 	}
