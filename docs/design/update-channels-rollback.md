@@ -103,7 +103,7 @@ Because the revision check is "differs", not "older", going back is already hand
 - with enhanced mode on, `helper_stale` shows and Home offers to update the Helper (`POST /v1/helper/install`), which installs the older app's own Helper.
 
 What changes:
-- **The rollback reinstalls the Helper itself** when enhanced mode was on, as an update already does. Then no "Helper outdated" notice appears right after going back.
+- **The older version handles the Helper when it starts,** as after any update: the newer app quits before the older one runs, so it can't do it itself. On macOS 13+ SMAppService re-registers the bundled Helper; otherwise `helper_stale` offers the update on Home.
 - **Password prompts:** on macOS 13+ this needs no password, because SMAppService re-registers the bundled Helper. On macOS 12 and Linux it asks once for the administrator password, as an update of the Helper does today.
 - **Windows:** no Helper, nothing to do.
 
