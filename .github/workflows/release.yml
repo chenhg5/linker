@@ -38,9 +38,9 @@ on:
         type: boolean
         default: true
       mac_runner:
-        description: "Where the macOS jobs run: GitHub's machines, or the maintainer's Mac registered as a self-hosted runner with the label linker-release"
+        description: "Where the macOS jobs run: GitHub's Apple-silicon machines, GitHub's Intel machines (github-intel, when Apple-silicon ones are short), or the maintainer's Mac registered as a self-hosted runner with the label linker-release"
         type: choice
-        options: [github, self-hosted]
+        options: [github, github-intel, self-hosted]
         default: github
 
 env:
@@ -126,7 +126,7 @@ jobs:
     # GitHub's macOS machines can queue for hours; mac_runner self-hosted
     # uses the maintainer's Mac instead (label linker-release, used by this
     # manually started workflow only, never by pull requests).
-    runs-on: ${{ inputs.mac_runner == 'self-hosted' && fromJSON('["self-hosted","macOS","linker-release"]') || 'macos-latest' }}
+    runs-on: ${{ inputs.mac_runner == 'self-hosted' && fromJSON('["self-hosted","macOS","linker-release"]') || inputs.mac_runner == 'github-intel' && 'macos-15-intel' || 'macos-latest' }}
     timeout-minutes: 60
     env:
       SIGN: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
@@ -203,11 +203,13 @@ jobs:
             mkdir -p "check/$a" && unzip -q "dist/Linker_${{ env.VERSION }}_macos_$a.zip" -d "check/$a"
             codesign --verify --strict --deep "check/$a/Linker.app"
           done
-          for a in universal arm64; do
+          # The universal app and the one for this runner's architecture run;
+          # the other one is checked, not run.
+          case "$(uname -m)" in arm64) host=arm64 other=amd64 otherarch=x86_64 ;; *) host=amd64 other=arm64 otherarch=arm64 ;; esac
+          for a in universal $host; do
             "check/$a/Linker.app/Contents/Resources/linker" version
           done
-          # The runner is Apple silicon: the Intel app is checked, not run.
-          test "$(lipo -archs check/amd64/Linker.app/Contents/MacOS/linker-app)" = x86_64
+          test "$(lipo -archs check/$other/Linker.app/Contents/MacOS/linker-app)" = "$otherarch"
           lipo -archs check/universal/Linker.app/Contents/MacOS/linker-app
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/Linker_${{ env.VERSION }}_macos.dmg"
           test -d "$RUNNER_TEMP/dmg/Linker.app" && test -L "$RUNNER_TEMP/dmg/Applications"
@@ -474,7 +476,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os == 'macos-latest' && inputs.mac_runner == 'self-hosted' && fromJSON('["self-hosted","macOS","linker-release"]') || matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && inputs.mac_runner == 'self-hosted' && fromJSON('["self-hosted","macOS","linker-release"]') || matrix.os == 'macos-latest' && inputs.mac_runner == 'github-intel' && 'macos-15-intel' || matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
