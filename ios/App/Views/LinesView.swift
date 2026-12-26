@@ -75,7 +75,7 @@ struct GroupView: View {
                         }
                     }
                     if let sw = g.lastSwitch {
-                        Text(Words.ui("pol.lastSwitch", ["time": shortTime(sw.at), "from": sw.from, "to": sw.to]) + " · " + switchWhy(sw))
+                        Text(Words.ui(sw.from.isEmpty ? "pol.firstPick" : "pol.lastSwitch", ["time": shortTime(sw.at), "from": sw.from, "to": sw.to]) + " · " + switchWhy(sw))
                             .font(.lkCaption)
                             .foregroundStyle(Palette.muted)
                     }
@@ -134,8 +134,11 @@ struct GroupView: View {
         return r
     }
 
-    /// Why a smart group last moved.
+    /// Why a smart group last moved, or made its first choice (from is empty).
     private func switchWhy(_ sw: GroupSwitch) -> String {
+        if sw.reason.contains(" was fastest in a speed test") { return Words.ui("pol.switchSpeedTest", ["to": sw.to]) }
+        if sw.from.isEmpty { return Words.ui(sw.reason.contains("first to connect") ? "pol.firstConnect" : "pol.firstHealth") }
+        if sw.reason.contains("is not tested yet") { return Words.ui("pol.switchTested", ["from": sw.from, "to": sw.to]) }
         guard sw.failover == true else { return Words.ui("pol.switchBetter", ["from": sw.from, "to": sw.to]) }
         if let m = matches(#"is down \((\d+) connection failures in a row\)"#, sw.reason) {
             return Words.ui("pol.switchDownFailures", ["from": sw.from, "n": m[0]])

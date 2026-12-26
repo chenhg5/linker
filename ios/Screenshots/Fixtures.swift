@@ -56,7 +56,7 @@ enum Fixtures {
            {"name": "Proxy", "type": "select", "members": ["Auto", \(members), "DIRECT"], "selected": "Auto", "now": "\(lines[4])"},
            {"name": "Auto", "type": "smart", "members": [\(members)], "selected": "\(lines[4])", "now": "\(lines[4])",
             "scores": {\(scores)},
-            "last_switch": {"from": "\(lines[0])", "to": "\(lines[4])", "reason": "\(lines[4]) was fastest in a speed test", "at": "\(now)"}}
+            "last_switch": {"from": "\(lines[0])", "to": "\(lines[4])", "reason": "\(lines[4]) was fastest in a speed test (\(lines[4]) 98 ms, \(lines[0]) 346 ms)", "at": "\(now)"}}
          ]}
         """)
     }
