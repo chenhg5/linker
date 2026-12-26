@@ -87,6 +87,9 @@ func (a *linkerApp) prepare(name string) error {
 		}
 	}()
 	if err := a.waitCore(false, gone); err != nil {
+		if b, _ := os.ReadFile(logFile.Name()); len(b) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(b[max(0, len(b)-500):])))
+		}
 		return err
 	}
 	yml := filepath.Join(a.o.work, "profile.yaml")
@@ -227,6 +230,9 @@ func (a *linkerApp) stop(m *meter) {
 		m.killAll()
 		<-a.done
 	}
+	// What was started may be an AppImage's runtime, which ends before the
+	// app inside; until that is gone too it holds the API's port.
+	m.waitGone(20 * time.Second)
 	a.cmd = nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -165,6 +166,21 @@ func (m *meter) endAll(root *os.Process) {
 		}
 	}
 	interrupt(root)
+}
+
+// waitGone waits until the app's own processes ended, and kills what is
+// left after d. The system ends the web view's.
+func (m *meter) waitGone(d time.Duration) {
+	for end := time.Now().Add(d); ; time.Sleep(50 * time.Millisecond) {
+		ps, err := m.procs()
+		if err != nil || !slices.ContainsFunc(ps, func(p procInfo) bool { return !isWeb(p.name) }) {
+			return
+		}
+		if time.Now().After(end) {
+			m.killAll()
+			return
+		}
+	}
 }
 
 func (m *meter) killAll() {
