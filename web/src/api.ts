@@ -280,6 +280,7 @@ export interface Rule {
   sub?: string; // SUB-RULE: the sub-rule table it enters (policy is empty)
   source?: RuleSource; // which page wrote it
   error?: string; // set when Linker cannot read the line
+  own?: boolean; // the person added it: not from the last imported configuration
   removed_by?: string; // an override deletes it from the rules in force
   gone?: GoneLine; // its policy is a line that is gone now
 }
@@ -1471,8 +1472,8 @@ export const api = {
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
   routeCheck: () => call<RouteCheck>("GET", "/v1/route/check"),
   checkRoutes: (sites?: string[]) => call<RouteCheck>("POST", "/v1/route/check", { sites }),
-  explain: (host: string, process?: string, port?: number) =>
-    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
+  explain: (host: string, process?: string, port?: number, ips?: string[]) =>
+    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined, ips }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
   // subscriptionURL is one subscription's real address (it holds its access
   // token): fetched only when asked, never kept in page state.
@@ -1706,6 +1707,7 @@ export interface RestorePreview {
 }
 
 export interface ProfileImportResult extends Change {
+  own_rules?: string[]; // rules the person added, kept above the imported ones
   in_subscription?: DuplicateLine[]; // the config's lines a subscription already serves: not copied
   proxies: number;
   groups: number;

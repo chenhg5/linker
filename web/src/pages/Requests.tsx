@@ -3,9 +3,9 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { ArrowRight, ChevronRight, Layers, Pause, Play, Radio, Sparkles, Split, X } from "lucide-react";
 import { collapseRequests, matchQuery, parseQuery } from "../requests";
 import { api, type Request } from "../api";
-import { useApp } from "../state";
+import { askRules, useApp } from "../state";
 import { chain, type T, useT } from "../i18n";
-import { age, bytes, siteOf, speed } from "../format";
+import { age, bytes, isIP, processRuleName, siteOf, speed } from "../format";
 import { Empty, PageHeader, PageLoad, Segmented, usePoll, useToast } from "../components/ui";
 import { ActiveFilters, count, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { RouteDialog } from "../components/RouteDialog";
@@ -64,7 +64,6 @@ function duration(r: Request) {
   return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 }
 
-const isIP = (h: string) => !h || /^[\d.]+$/.test(h) || h.includes(":");
 
 const recent = () => api.requests({ limit: 1000 });
 const STATES = ["all", "active", "closed", "failed"];
@@ -511,6 +510,13 @@ function Detail({
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <span className="font-mono">{r.rule}</span>
             <LayerTag layer={r.layer} t={t} />
+            <button
+              className="rounded text-[12px] text-accent2 hover:underline"
+              onClick={() => askRules({ host: r.host || r.dest_ip || "", app: processRuleName(r.process), port: Number(r.dest_port) || undefined, ip: r.dest_ip })}
+              data-why
+            >
+              {t("req.why")}
+            </button>
           </span>,
         )}
         {field(t("req.state"), r.active ? t("req.openFor", { d: duration(r) }) : t("req.closedAfter", { d: duration(r) }))}

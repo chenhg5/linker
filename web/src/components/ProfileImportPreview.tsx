@@ -37,6 +37,18 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
         <div>{t("clash.restorePoint")}</div>
       </div>
     )}
+    {!!result.own_rules?.length && (
+      <label className="mt-2 flex items-start gap-2 border-t border-line/60 pt-2" data-own-rules>
+        <Checkbox className="mt-0.5" defaultChecked />
+        <span className="min-w-0 flex-1">
+          <span className="font-medium">{t("imp.ownRules", { n: result.own_rules.length })}</span>
+          <span className="block text-muted">{t("imp.ownRulesHint")}</span>
+          {result.own_rules.slice(0, 5).map((r) => (
+            <span key={r} className="block truncate font-mono text-[11px] text-muted">{r}</span>
+          ))}
+        </span>
+      </label>
+    )}
     {!!result.settings?.length && (
       <div className="mt-2 border-t border-line/60 pt-2">
         <div className="font-medium">{t("imp.localTitle")}</div>
