@@ -218,6 +218,12 @@ func run() error {
 		Icon:           appIcon,
 		Assets:         application.AssetOptions{Handler: assets},
 		SingleInstance: singleInstance(home, links, jumps),
+		// Wails ends the process on a panic in one of its callbacks, and in
+		// a production build says nothing: keep the reason in app.log.
+		PanicHandler: func(p *application.PanicDetails) {
+			log.Printf("panic: %v\n%s", p.Error, p.FullStackTrace)
+			exitApp(1)
+		},
 		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
 		// docks show Linker's name and icon for the window.
 		// The window may close and be built again later (lightweight mode),
