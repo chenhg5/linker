@@ -2129,6 +2129,29 @@ async function interactions(browser, base, api, shots) {
         await pg.evaluate(() => (document.querySelector("main [role=list]").parentElement.scrollTop = 0));
         await until(async () => (await top())?.y >= 0, "back at the top");
         await pg.screenshot({ path: path.join(shots, "requests-busy.png") });
+        // The keyboard: Tab goes on past the rows first drawn, and a focused
+        // row stays put and focused while new requests come in.
+        await pg.locator("main [data-request] button").first().focus();
+        for (let i = 0; i < 120; i++) await pg.keyboard.press("Tab");
+        const focused = () => pg.evaluate(() => {
+          const r = document.activeElement?.closest("[data-request]");
+          if (!r) return undefined;
+          const box = document.querySelector("main [role=list]").parentElement.getBoundingClientRect(), at = r.getBoundingClientRect();
+          return { id: r.dataset.request, y: Math.round(at.top - box.top), seen: at.top >= box.top - 1 && at.bottom <= box.bottom + 1 };
+        });
+        const deep = await focused();
+        if (!deep?.seen || Number(deep.id.slice(1)) > newest - 30 - 50) throw new Error(`after 120 Tabs: ${JSON.stringify(deep)}`);
+        await pg.evaluate(() => (document.querySelector("main [role=list]").parentElement.scrollTop = 0));
+        await sleep(200);
+        await pg.locator("main [data-testid=req-pause]").focus();
+        await pg.locator("main [data-request] button").nth(2).focus();
+        await pg.keyboard.press("Tab");
+        const held = await focused();
+        await pg.evaluate(() => document.querySelector("main [data-testid=req-pause]").click()); // resume
+        const from = newest;
+        await until(async () => newest >= from + 90, "three more polls");
+        await sleep(300);
+        if (!held || JSON.stringify(held) !== JSON.stringify(await focused())) throw new Error(`the focused row moved: ${JSON.stringify(held)} to ${JSON.stringify(await focused())}`);
       } finally {
         await own.ctx.close();
       }
