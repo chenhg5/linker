@@ -28,6 +28,7 @@ import (
 	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/core/child"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	_ "github.com/chenhg5/linker/internal/core/singbox/srsread" // reads .srs copies for route explain
 	"github.com/chenhg5/linker/internal/daemon"
@@ -65,6 +66,13 @@ const quitDeadline = 12 * time.Second
 var instanceLock *instance.Lock
 
 func main() {
+	// The core process (docs/design/core-child-process.md), prototype.
+	if len(os.Args) == 3 && os.Args[1] == coreChildArg {
+		if err := child.Serve(os.Args[2], singbox.New(), os.Stdin); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	// The crash guardian (Windows) is this executable with nothing else.
 	if dispatchGuard(os.Args[1:]) {
 		return
@@ -305,10 +313,13 @@ func run() error {
 	if isPreview() {
 		noUpdates = "a preview build; it is rebuilt, not updated"
 	}
-	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(singbox.New(), helperLabel()), AppExe: exe,
+	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(localCore(exe, home), helperLabel()), AppExe: exe,
 		InstallHelper: installHelper, HelperRegistration: helperRegistrationFunc(), OpenHelperApproval: openHelperApprovalFunc(), InstallUpdate: updateInstaller(), NoUpdates: noUpdates, AppBlock: appBlockFirewall(), Region: startRegion})
 	if err != nil {
 		return err
+	}
+	if cc, ok := coreProcess.(*child.Core); ok {
+		cc.OnEvent(svc.CoreEvent)
 	}
 	// Its own log lines go to app.log and to the Logs page.
 	daemon.CaptureLog(svc)
