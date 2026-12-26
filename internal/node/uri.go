@@ -432,6 +432,12 @@ func parseStdURI(raw, typ string) (*Node, error) {
 
 	// TLS.
 	security := q.Get("security")
+	if (security == "tls" || security == "reality") && !TakesTLS(typ) {
+		if typ == TypeSOCKS {
+			return nil, unsupported(SkipTLS, "socks link is over TLS, which Linker can't connect with")
+		}
+		security = "" // ssh, wireguard: not over TLS
+	}
 	tlsOn := security == "tls" || security == "reality" ||
 		typ == TypeHysteria2 || typ == TypeHysteria || typ == TypeTUIC || typ == TypeAnyTLS ||
 		(typ == TypeTrojan && security != "none") ||
