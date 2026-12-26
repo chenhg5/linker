@@ -700,12 +700,12 @@ tun=$(tun_name)
 if [ -z "$tun" ]; then
 	bad "per-app exclude: no tun interface to bind to"
 else
-	r=$(probe tcp -iface "$tun" 203.0.113.5:18080)
+	r=$(adb shell "/data/local/tmp/netprobe tcp -iface $tun 203.0.113.5:18080" 2>&1 | tr -d '\r' | tail -n 1)
 	case "$r" in
 	linker-ok) bad "per-app exclude: a socket bound to $tun by an app outside the VPN went through" ;;
 	"bind-refused: operation not permitted") ok "per-app exclude: the system refused to bind a socket to $tun (nothing for Linker to refuse)" ;;
 	bind-refused*) bad "per-app exclude: binding to $tun failed ($r)" ;;
-	*) ok "per-app exclude: a socket bound to $tun by an app outside the VPN is refused" ;;
+	*) ok "per-app exclude: a socket bound to $tun by an app outside the VPN is refused (${r#netprobe: })" ;;
 	esac
 fi
 # Linker's own unconnected UDP (sendto, as DNS and QUIC code does) and DNS
