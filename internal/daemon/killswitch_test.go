@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -246,7 +247,7 @@ func TestKillSwitchSaysWhenNotActive(t *testing.T) {
 	if st := ksStatus(s); st.Armed || st.Inactive != api.KillSwitchInactiveTUNOff {
 		t.Fatalf("enhanced mode off: %+v", st)
 	}
-	// Failed (an old Helper).
+	// An old Helper: says so, and how to update it.
 	if _, err := s.SetTUN(api.TUNRequest{Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -255,10 +256,30 @@ func TestKillSwitchSaysWhenNotActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	ch, err = s.PatchSettings(api.SettingsPatch{TUNKillSwitch: ptrTo(true)})
-	if err != nil || len(ch.Warnings) != 1 || !strings.Contains(ch.Warnings[0], "older than Linker") {
-		t.Fatalf("failed: %+v %v", ch, err)
+	if err != nil || len(ch.Warnings) != 1 || !strings.Contains(ch.Warnings[0], "older than Linker") || !strings.Contains(ch.Warnings[0], "linker helper update") {
+		t.Fatalf("old Helper: %+v %v", ch, err)
 	}
-	if st := ksStatus(s); st.Armed || st.Inactive != api.KillSwitchInactiveFailed {
+	if st := ksStatus(s); st.Armed || st.Inactive != api.KillSwitchInactiveHelperOld {
+		t.Fatalf("old Helper: %+v", st)
+	}
+	// Updating the Helper arms it.
+	h.err = nil
+	s.installHelper = func() error { return nil }
+	if err := s.InstallHelper(); err != nil {
+		t.Fatal(err)
+	}
+	if st := ksStatus(s); !st.Armed || st.Inactive != "" {
+		t.Fatalf("after the update: %+v", st)
+	}
+	// Another failure is reported as such.
+	if _, err := s.PatchSettings(api.SettingsPatch{TUNKillSwitch: ptrTo(false)}); err != nil {
+		t.Fatal(err)
+	}
+	h.err = errors.New("nft: not found")
+	if _, err := s.PatchSettings(api.SettingsPatch{TUNKillSwitch: ptrTo(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if st := ksStatus(s); st.Armed || st.Inactive != api.KillSwitchInactiveFailed || st.Error == "" {
 		t.Fatalf("failed: %+v", st)
 	}
 }

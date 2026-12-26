@@ -15,6 +15,7 @@ type killSwitch struct {
 	armed bool
 	known bool   // set at least once by this daemon
 	err   string // why arming failed; "" when it did not
+	old   bool   // it failed because the Linker Helper predates it
 }
 
 // killSwitchWanted: the person has enhanced mode and the kill switch on,
@@ -57,6 +58,7 @@ func (s *Service) syncKillSwitchLocked() {
 			return
 		}
 		s.ks.err = err.Error()
+		s.ks.old = errors.Is(err, core.ErrKillSwitchHelperTooOld)
 		s.event("tun", "the kill switch could not be turned on: %v", err)
 		return
 	}
@@ -80,6 +82,8 @@ func (s *Service) killSwitchStatus() *api.KillSwitchStatus {
 	st := &api.KillSwitchStatus{Armed: s.ks.armed, Blocking: s.ks.armed && !s.core.Running(), Error: s.ks.err}
 	if s.prof.TUNKillSwitch && !s.ks.armed {
 		switch {
+		case s.ks.old:
+			st.Inactive = api.KillSwitchInactiveHelperOld
 		case s.ks.err != "":
 			st.Inactive = api.KillSwitchInactiveFailed
 		case !s.prof.TUN:
@@ -99,9 +103,10 @@ func (s *Service) killSwitchWarning() string {
 		return ""
 	}
 	why := map[string]string{
-		api.KillSwitchInactiveTUNOff: "enhanced mode is off",
-		api.KillSwitchInactiveOff:    "Linker is off",
-		api.KillSwitchInactiveFailed: st.Error,
+		api.KillSwitchInactiveTUNOff:    "enhanced mode is off",
+		api.KillSwitchInactiveOff:       "Linker is off",
+		api.KillSwitchInactiveFailed:    st.Error,
+		api.KillSwitchInactiveHelperOld: st.Error + "; update it in the app or with `linker helper update`",
 	}[st.Inactive]
 	return "kill switch: not active, nothing is blocked: " + why
 }

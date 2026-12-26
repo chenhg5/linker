@@ -2104,4 +2104,7 @@ const (
 	KillSwitchInactiveTUNOff = "enhanced_mode_off" // it works through enhanced mode
 	KillSwitchInactiveOff    = "linker_off"        // Linker is turned off
 	KillSwitchInactiveFailed = "failed"            // arming failed: see Error
+	// The Linker Helper predates the kill switch: updating it (POST
+	// /v1/helper/install, `linker helper update`) fixes this.
+	KillSwitchInactiveHelperOld = "helper_outdated"
 )

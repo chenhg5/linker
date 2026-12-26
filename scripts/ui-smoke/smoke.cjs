@@ -5564,13 +5564,29 @@ async function killSwitch(browser, base, api, shots) {
     await page.route("**/v1/settings", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const res = await route.fetch();
-      route.fulfill({ response: res, json: { ...(await res.json()), tun_kill_switch: true, kill_switch: { armed: false, inactive: "failed", error: "this Linker Helper is older than Linker and has no kill switch" } } });
+      route.fulfill({ response: res, json: { ...(await res.json()), tun_kill_switch: true, kill_switch: { armed: false, inactive: "helper_outdated", error: "this Linker Helper is older than Linker and has no kill switch" } } });
     });
-    await step(page, problems, shots, `kill switch: on but not active says so (${theme})`, async () => {
+    // As on a Mac, where Linker installs the Helper itself.
+    await page.route("**/v1/status", async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      delete json.helper_setup;
+      route.fulfill({ response: res, json });
+    });
+    let installs = 0;
+    await page.route("**/v1/helper/install", (route) => {
+      installs++;
+      route.fulfill({ status: 200, json: {} });
+    });
+    await step(page, problems, shots, `kill switch: on but not active says so, and offers the Helper update (${theme})`, async () => {
       const row = await open(page);
       await row.getByText("Not active, nothing is blocked: this Linker Helper is older").waitFor({ timeout: 8000 });
+      const update = row.getByTestId("helper-update");
+      await update.waitFor({ timeout: 8000 });
       await sleep(300);
       await page.screenshot({ path: path.join(shots, `settings-kill-switch-inactive-${theme}-1100.png`) });
+      await update.click();
+      await until(async () => installs === 1, "the update asked for");
     });
     await ctx.close();
   }

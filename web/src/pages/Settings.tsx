@@ -10,7 +10,7 @@ import { SearchToggle } from "../components/filters";
 import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, PageLoad, Segmented, Switch, useKept, useToast } from "../components/ui";
-import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
+import { EnhancedState, EnhancedSwitch, HelperUpdateButton } from "../components/Enhanced";
 import { reloadUpdate, UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
 import { accents, chooseAccent, getAccent, getTheme, isAccent, setTheme, type Accent, type Theme } from "../theme";
@@ -706,7 +706,12 @@ export default function Settings() {
                   )
                 }
               >
-                <Switch label={t("set.tunKill")} on={s.tun_kill_switch} disabled={busy} onChange={(v) => save({ tun_kill_switch: v })} />
+                <div className="flex items-center gap-3">
+                  {s.tun_kill_switch && s.kill_switch?.inactive === "helper_outdated" && (
+                    <HelperUpdateButton done={() => api.settings().then(setS, () => {})} />
+                  )}
+                  <Switch label={t("set.tunKill")} on={s.tun_kill_switch} disabled={busy} onChange={(v) => save({ tun_kill_switch: v })} />
+                </div>
               </Row>
             )}
             </>

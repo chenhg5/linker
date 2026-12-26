@@ -676,8 +676,9 @@ export interface Settings {
   tun_strict_route?: boolean; // enhanced mode keeps traffic from going around it
   tun_kill_switch?: boolean; // macOS, Linux: nothing leaves outside Linker while enhanced mode is on; absent where not offered
   // Where the kill switch stands (read only). inactive: on but protecting
-  // nothing: "enhanced_mode_off", "linker_off" or "failed" (see error).
-  kill_switch?: { armed: boolean; blocking?: boolean; error?: string; inactive?: "enhanced_mode_off" | "linker_off" | "failed" | string };
+  // nothing: "enhanced_mode_off", "linker_off", "helper_outdated" (the
+  // Linker Helper predates it; installHelper updates it) or "failed".
+  kill_switch?: { armed: boolean; blocking?: boolean; error?: string; inactive?: "enhanced_mode_off" | "linker_off" | "helper_outdated" | "failed" | string };
   fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];
