@@ -526,13 +526,13 @@
 "ov.uncertain" = "{n, plural, one {# earlier rule (GEOIP / GEOSITE / RULE-SET) is} other {# earlier rules (GEOIP / GEOSITE / RULE-SET) are}} only checked live";
 "ov.upload" = "Upload";
 "ov.where" = "Where does it go?";
-"ovr.allTitle" = "Overrides for all subscriptions";
+"ovr.allTitle" = "My changes to all subscriptions";
 "ovr.count" = "{n, plural, one {# override} other {# overrides}}";
 "ovr.countOff" = "{n, plural, one {# override} other {# overrides}}, {off} off";
 "ovr.empty" = "No overrides yet.";
 "ovr.hasWarnings" = "Has warnings";
 "ovr.inactive" = "Waits for its subscription";
-"ovr.link" = "Overrides";
+"ovr.link" = "My changes";
 "ovr.mark.from" = "From override {name}";
 "ovr.mark.removed" = "Removed by override {name}";
 "ovr.off" = "Off";
@@ -545,7 +545,7 @@
 "ovr.orphan" = "This subscription is gone; these overrides wait until it is back.";
 "ovr.phoneReadOnly" = "Read only here. Overrides are edited in Linker on a computer.";
 "ovr.scopeAll" = "All subscriptions";
-"ovr.subTitle" = "Overrides for {name}";
+"ovr.subTitle" = "My changes to {name}";
 "ovr.undo" = "Undo";
 "ovr.undoChanged" = "The profile changed after this; Undo would also undo the later changes. Use Backup & restore to choose what to restore.";
 "ovr.undoFailed" = "This recovery point cannot be restored now";

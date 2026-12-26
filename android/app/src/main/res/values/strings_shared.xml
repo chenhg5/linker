@@ -290,9 +290,9 @@
     <string name="mod_reason_host_value">invalid value</string>
     <string name="mod_reason_host_mapping">unsupported mapping for %1$s</string>
     <string name="mod_reason_dns_server">unsupported DNS server for %1$s</string>
-    <string name="ovr_link">Overrides</string>
-    <string name="ovr_all_title">Overrides for all subscriptions</string>
-    <string name="ovr_sub_title">Overrides for %1$s</string>
+    <string name="ovr_link">My changes</string>
+    <string name="ovr_all_title">My changes to all subscriptions</string>
+    <string name="ovr_sub_title">My changes to %1$s</string>
     <string name="ovr_scope_all">All subscriptions</string>
     <string name="ovr_has_warnings">Has warnings</string>
     <string name="ovr_on">On</string>
