@@ -214,7 +214,7 @@ export default function Home() {
             <div className="min-w-0 flex-1">
               <h1 className="flex items-center gap-3 text-[22px] font-semibold tracking-tight">
                 <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
-                  {active && <span className="absolute inset-0 animate-ping rounded-full bg-good/40" />}
+                  {active && <span className="on-ring absolute inset-0 rounded-full bg-good/40" />}
                   <span className={`relative h-2.5 w-2.5 rounded-full ${active ? "bg-good" : paused ? "bg-warn" : "bg-fg/25"}`} />
                 </span>
                 {paused ? t("home.paused") : on ? t("home.connected") : t("home.notConnected")}
