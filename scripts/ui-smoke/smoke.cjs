@@ -3446,6 +3446,33 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    // The desktop app (Wails) holds back what it sends to the window until
+    // the page says it listens: without that, the tray menu, notifications
+    // and linker:// links raise an open window but never change its page.
+    await step(page, problems, shots, "Desktop app: the page says it listens, once, and then opens the page it is asked for", async () => {
+      for (const kind of ["webkit", "webview2"]) {
+        const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+        try {
+          await ctx.addInitScript((k) => {
+            window.told = [];
+            const postMessage = (m) => {
+              window.told.push(m);
+              window.dispatchEvent(new CustomEvent("linker-go", { detail: "rules" })); // what the app was holding back
+            };
+            if (k === "webkit") window.webkit = { messageHandlers: { external: { postMessage } } };
+            else (window.chrome ??= {}).webview = { postMessage };
+          }, kind);
+          const pg = await ctx.newPage();
+          await pg.goto(`${base}/#home`);
+          await pg.waitForFunction(() => location.hash === "#rules", null, { timeout: 10000 });
+          const told = await pg.evaluate(() => window.told);
+          if (told.join() !== "wails:runtime:ready") throw new Error(`${kind}: told the app ${JSON.stringify(told)}`);
+        } finally {
+          await ctx.close();
+        }
+      }
+    });
+
     await step(page, problems, shots, "Page switches: no loader for a quick answer or a page seen before, a skeleton when it is slow, still with reduced motion", async () => {
       const nav = (pg, id) => pg.evaluate((d) => window.dispatchEvent(new CustomEvent("linker-go", { detail: d })), id);
       const slow = (ms) => async (route) => {
