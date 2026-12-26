@@ -310,6 +310,20 @@ func (d *Core) ClosedConnections(since uint64) ([]core.Connection, uint64, error
 	return nil, since, core.ErrNotRunning
 }
 
+// ResetNetwork implements core.NetworkResetter for the current core. A core
+// that cannot (the Linker Helper's) closes every connection instead: the
+// part that matters most after a sleep.
+func (d *Core) ResetNetwork() error {
+	cur := d.cur()
+	if r, ok := cur.(core.NetworkResetter); ok {
+		return r.ResetNetwork()
+	}
+	if s, ok := cur.(core.Stats); ok {
+		return s.CloseConnection("")
+	}
+	return core.ErrNotRunning
+}
+
 func (d *Core) CloseConnection(id string) error {
 	if s, ok := d.cur().(core.Stats); ok {
 		return s.CloseConnection(id)
