@@ -434,6 +434,8 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 
 ## Listeners and sub-rules
 
+On a computer, Linker greets the core on `listen` every 30 seconds, as a SOCKS client would. A core can keep running yet stop taking connections, for example when it runs out of file descriptors or a listener hangs. If the core does not answer within 5 seconds three times in a row, Linker restarts it on the same profile, which ends open connections. It does this at most three times an hour. The event log (`linker event list`) records each restart, and records when Linker stops restarting. The phone apps have no proxy port, and their system restarts a VPN that stops.
+
 A listener is an extra local proxy port with routing of its own, next to `listen`. Its connections
 use a sub-rule table (`rules`), go to one policy (`policy`), or, with neither, follow the main rules:
 
@@ -858,6 +860,21 @@ credentials before going back to an older version.
 proxies:
   - {name: Tokyo, type: trojan, server: jp.example.com, port: 443, missing_credentials: true, missing_fields: [password]}
 ```
+
+### A profile from a newer Linker
+
+Linker keeps the keys it does not know when it saves the profile, at every
+level: top-level settings, DNS, nodes and their TLS, subscriptions, groups,
+rule sets, listeners, network policies and overrides. So a profile that a newer
+Linker wrote keeps that version's settings when an older one saves it, e.g.
+two computers sharing one profile, a backup restored into an older version,
+or going back a version. The older Linker doesn't use those settings, and
+something you edit there through the app (a node, a group) is saved without
+them. Linker versions before this change kept only unknown top-level keys.
+
+Input that must be exact still refuses a key Linker doesn't know: an override
+(`linker override set --file`, `POST /v1/overrides/set` with `yaml`) and a
+Linker module.
 
 ## Import Surge configurations
 

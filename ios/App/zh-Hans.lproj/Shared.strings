@@ -332,6 +332,7 @@
 "imp.why.amneziawg" = "{item} 是 AmneziaWG 线路，Linker 暂时无法连接。普通 WireGuard 和 VLESS 线路可以使用。";
 "imp.why.amneziawg_15" = "{item} 使用了 AmneziaWG 1.5 的设置（J1–J3、Itime），后续版本已不再支持。请索取 AmneziaWG 2.0 或更新版本的配置。";
 "imp.why.amneziawg_conf" = "这是 AmneziaWG 配置（{item}）。Linker 暂时无法连接 AmneziaWG；普通 WireGuard 和 VLESS 线路可以使用。";
+"imp.why.tls" = "{item} 是基于 TLS 的 SOCKS5 线路，Linker 无法连接。";
 "imp.why.xhttp" = "{item} 使用 XHTTP 传输，Linker 暂时无法连接。";
 "loc.add" = "添加";
 "loc.all" = "全部";
@@ -569,6 +570,9 @@
 "phone.cancel" = "取消";
 "phone.clipboardEmpty" = "剪贴板里没有文字。";
 "phone.filter" = "筛选";
+"phone.killSwitch" = "断网保护";
+"phone.killSwitch.error" = "无法更改断网保护：{err}";
+"phone.killSwitch.hint" = "Linker 开启时，任何流量都无法绕过它上网，即使连接中断也是如此：iOS 会让所有流量经过 Linker，并自动重新连接。局域网仍可访问。部分 Apple 服务（通知，以及走蜂窝网络的通话和短信）仍会绕过它。关闭 Linker 即解除。开启期间无法打开 Wi-Fi 登录页（酒店、机场）：先关闭此项再登录。";
 "phone.lineCount" = "线路";
 "phone.noCamera" = "没有可用的相机";
 "phone.ok" = "好";

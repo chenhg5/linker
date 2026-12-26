@@ -332,6 +332,7 @@
 "imp.why.amneziawg" = "{item} is an AmneziaWG line, which Linker can't connect with yet. Plain WireGuard and VLESS lines work.";
 "imp.why.amneziawg_15" = "{item} uses AmneziaWG 1.5 settings (J1–J3, Itime) that later versions dropped. Ask for an AmneziaWG 2.0 or newer configuration.";
 "imp.why.amneziawg_conf" = "This is an AmneziaWG configuration ({item}). Linker can't connect with AmneziaWG yet; plain WireGuard and VLESS lines work.";
+"imp.why.tls" = "{item} is a SOCKS5 line over TLS, which Linker can't connect with.";
 "imp.why.xhttp" = "{item} uses the XHTTP transport, which Linker can't connect with yet.";
 "loc.add" = "Add";
 "loc.all" = "All";
@@ -569,6 +570,9 @@
 "phone.cancel" = "Cancel";
 "phone.clipboardEmpty" = "The clipboard has no text.";
 "phone.filter" = "Filter";
+"phone.killSwitch" = "Kill switch";
+"phone.killSwitch.error" = "Couldn't change the kill switch: {err}";
+"phone.killSwitch.hint" = "While Linker is on, nothing reaches the internet around it, even when its connection drops: iOS sends everything through Linker and connects it again by itself. The local network stays reachable. Some Apple services (notifications, calls and messages over the cellular network) still go around it. Turning Linker off lifts it. A Wi-Fi sign-in page (hotel, airport) can't open while it is on: turn it off to sign in.";
 "phone.lineCount" = "Lines";
 "phone.noCamera" = "No camera available";
 "phone.ok" = "OK";
