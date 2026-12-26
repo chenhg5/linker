@@ -485,6 +485,7 @@ struct HomeView: View {
                 .font(.lkBody)
                 .foregroundStyle(Palette.fg)
                 .lineLimit(1)
+                .truncationMode(.middle)
             Spacer(minLength: Space.s)
             Text(p.place)
                 .font(.lkCaption)

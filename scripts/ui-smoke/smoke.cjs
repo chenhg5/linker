@@ -1573,6 +1573,56 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: a long name in Fastest lines loses its middle, not its end", async () => {
+      // The fixture's lines reach nothing: made-up lines with delays, whose
+      // names share a long start and differ only at the end.
+      const names = [1, 2, 3, 4, 5].map((i) => `Japan Tokyo Premium IEPL Dedicated Line Netflix Disney ChatGPT Unlock Low Latency 0${i} x${i}.0`);
+      const all = [...names, "Singapore 01"];
+      const st = await api("GET", "/v1/status");
+      const main = { name: "Proxy", type: "select", members: all, selected: all[0], now: all[0] };
+      const status = async (route) => route.fulfill({ json: { ...st, nicknames: {}, groups: [main, ...st.groups.filter((g) => g.name !== "Proxy")] } });
+      const at = new Date().toISOString();
+      const delays = async (route) => route.fulfill({ json: { delays: Object.fromEntries(all.map((n, i) => [n, { ms: 46 + 13 * i, at }])) } });
+      const size = page.viewportSize();
+      const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      await page.route("**/v1/status", status);
+      await page.route("**/v1/delays?*", delays);
+      try {
+        await go("home");
+        const card = page.locator("main section", { hasText: "Fastest" }).last();
+        await until(async () => (await card.innerText()).includes("46 ms"), "the made-up delays on Home");
+        // Tall enough for every row, then narrower: the cut follows.
+        for (const width of [1100, 860]) {
+          await page.setViewportSize({ width, height: 1000 });
+          for (const theme of THEMES) {
+            await page.evaluate((v) => document.documentElement.setAttribute("data-theme", v), theme);
+            await sleep(200);
+            await page.screenshot({ path: path.join(shots, `home-fastest-long-${theme}-${width}.png`) });
+          }
+          const rows = await card.locator("[data-cut]").evaluateAll((els) =>
+            els.map((el) => {
+              const seen = el.querySelector("[aria-hidden]");
+              return { text: seen.textContent, title: el.title, over: seen.getBoundingClientRect().width - el.getBoundingClientRect().width };
+            }),
+          );
+          if (rows.length < 3) throw new Error(`${rows.length} rows at ${width}`);
+          for (const [i, r] of rows.entries()) {
+            const name = all[i];
+            const cut = i < names.length || r.text !== name;
+            if (i >= names.length && width === 1100 && cut) throw new Error(`"${name}" is cut though it has room: "${r.text}"`);
+            if (r.over > 0.5) throw new Error(`"${r.text}" is ${r.over}px too wide at ${width}`);
+            if (cut && (!r.text.startsWith(name.slice(0, 3)) || !r.text.includes("…") || !r.text.endsWith(name.slice(-3)))) throw new Error(`"${name}" shows as "${r.text}" at ${width}`);
+            if (r.title !== (cut ? name : "")) throw new Error(`the tooltip of "${name}" is "${r.title}"`);
+          }
+        }
+      } finally {
+        await page.unroute("**/v1/status", status);
+        await page.unroute("**/v1/delays?*", delays);
+        await page.evaluate((v) => (v ? document.documentElement.setAttribute("data-theme", v) : document.documentElement.removeAttribute("data-theme")), was);
+        await page.setViewportSize(size);
+      }
+    });
+
     await step(page, problems, shots, "Home: on, but neither the system proxy nor enhanced mode takes traffic: a notice turns the system proxy on", async () => {
       // This Linux has no system proxy Linker can set, so the status is
       // stubbed as on a Mac or Windows PC whose system proxy was turned
