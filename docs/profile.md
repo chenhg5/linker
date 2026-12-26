@@ -434,6 +434,8 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 
 ## Listeners and sub-rules
 
+On a computer, Linker greets the core on `listen` every 30 seconds, as a SOCKS client would. A core can keep running yet stop taking connections, for example when it runs out of file descriptors or a listener hangs. If the core does not answer within 5 seconds three times in a row, Linker restarts it on the same profile, which ends open connections. It does this at most three times an hour. The event log (`linker event list`) records each restart, and records when Linker stops restarting. The phone apps have no proxy port, and their system restarts a VPN that stops.
+
 A listener is an extra local proxy port with routing of its own, next to `listen`. Its connections
 use a sub-rule table (`rules`), go to one policy (`policy`), or, with neither, follow the main rules:
 

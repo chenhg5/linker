@@ -433,6 +433,19 @@ tun: true
 			t.Fatalf("gateway: %v", err)
 		}
 	}
+	// LAN sharing without a password: the ports refuse sources outside
+	// the local networks (the private ranges and this computer's own
+	// prefixes), first of all, with IPv6 off as well.
+	open := strings.Replace(rich, "mode: rule", "mode: rule\nallow_lan: true\nipv6: false", 1)
+	lo := compileProfile(t, open, compile.Options{Network: network, LANSources: []netip.Prefix{netip.MustParsePrefix("2001:db8:1::/64"), netip.MustParsePrefix("203.0.113.0/24")},
+		RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+	if err := c.Check(lo); err != nil {
+		t.Fatalf("LAN sharing: %v\n%s", err, lo)
+	}
+	checkHelper(lo)
+	if opts, err := parse(c.baseContext(), lo); err != nil || len(lanSourceRules(opts)) != 1 {
+		t.Fatalf("LAN sharing: the source rule is not found (%v)", err)
+	}
 	// A LAN password (#426): the proxy ports on loopback without one, on
 	// each LAN address with it; IN-PORT and IN-TYPE take those inbounds
 	// too.
