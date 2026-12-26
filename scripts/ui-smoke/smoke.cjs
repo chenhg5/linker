@@ -3448,6 +3448,20 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home, connected: the dot pulses a few times, then nothing on the page keeps moving", async () => {
+      const own = await newPage(browser, base, "light", 1100, () => "home at rest");
+      try {
+        const moving = () => own.page.evaluate(() => document.getAnimations().map((a) => a.animationName || "transition"));
+        await own.page.locator(".on-ring").waitFor({ state: "attached", timeout: 10000 });
+        if (!(await moving()).includes("on-ring")) throw new Error("the dot does not pulse when Home opens");
+        await sleep(4000);
+        const left = await moving();
+        if (left.length) throw new Error(`still moving: ${left.join(", ")}`);
+      } finally {
+        await own.ctx.close();
+      }
+    });
+
     // The desktop app (Wails) holds back what it sends to the window until
     // the page says it listens: without that, the tray menu, notifications
     // and linker:// links raise an open window but never change its page.
