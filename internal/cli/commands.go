@@ -1590,7 +1590,7 @@ func init() {
 				{Name: "state", Kind: KindString, Usage: "active, closed or failed", Enum: []string{"active", "closed", "failed"}},
 				{Name: "q", Kind: KindString, Usage: "search host, address, app, rule and route: every word must match, -word must not, \"a phrase\" is one word"},
 				{Name: "collapse", Kind: KindBool, Usage: "fold repeats next to each other (same target, app, line and outcome) into one row with a count"},
-				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (up to 1000)"},
+				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (1000: all that are kept)"},
 			},
 			Example: "linker request list --q 'github -chrome' --collapse",
 			Run: func(ctx context.Context, e *Env) (any, error) {
