@@ -73,6 +73,14 @@ type tray struct {
 	front    string    // the last app in front other than this one
 }
 
+// liveTitle: the tray's title may change while Linker runs (the speed next
+// to the macOS menu bar icon). Not on Linux, where nothing shows it beside
+// the icon and Wails' SetLabel panics, ending the app, until its tray is on
+// D-Bus: a first draw that came before that did so on about every second
+// start with the core running, and without a session bus every start would.
+// There the title is Linker's name, set once before the tray runs.
+const liveTitle = runtime.GOOS != "linux"
+
 // routesEvery is how often the tray reads the apps and sites lists.
 const routesEvery = 5 * time.Second
 
@@ -86,6 +94,9 @@ func newTray(app *application.App, svc *daemon.Service, show func(page string)) 
 		// and open the window on a left click (the menu is on the right).
 		t.icon.SetIcon(appIcon)
 		t.icon.OnClick(func() { show("") })
+	}
+	if !liveTitle {
+		t.icon.SetLabel(appName()) // before the tray runs: only kept for its start
 	}
 	t.icon.SetMenu(t.menu)
 	t.refresh()
@@ -229,7 +240,7 @@ func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
 	} else {
 		t.relabel(m.Labels())
 	}
-	if m.Title != t.title {
+	if liveTitle && m.Title != t.title {
 		if !t.steady && m.Title != "" {
 			t.steady = steadyTitle()
 		}
