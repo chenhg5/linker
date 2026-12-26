@@ -395,7 +395,7 @@ private fun FastestCard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Flag(p.flag.ifEmpty { "🌐" }, 18.sp)
-                        Text(status.nicknames[m] ?: p.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        MiddleCutText(status.nicknames[m] ?: p.label, MaterialTheme.typography.bodyMedium, c.fg, maxLines = 1, modifier = Modifier.weight(1f))
                         Text(p.place, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1)
                         Text(
                             stringResource(R.string.latency_ms, delays[m]?.ms.toString()),

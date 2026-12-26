@@ -13,6 +13,7 @@ import { ElevateBanner, EnhancedSwitch, HelperRecoveryNotice, HelperStaleBanner,
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
+import { MiddleCut } from "../components/MiddleCut";
 import { MigrationDialog } from "../components/MigrationDialog";
 import { Onboarding } from "../components/Onboarding";
 import { setGuideState, showGuide } from "../onboarding";
@@ -409,7 +410,7 @@ function Fastest() {
           return (
             <div key={m} className={`flex h-[42px] w-full items-center gap-3 rounded-lg px-2 ${active ? "bg-soft/20" : ""}`}>
               <Flag code={p.code} size={18} />
-              <span dir="auto" className="min-w-0 flex-1 truncate text-[13px]">{status?.nicknames?.[m] || p.label}</span>
+              <MiddleCut text={status?.nicknames?.[m] || p.label} className="min-w-0 flex-1 text-[13px]" />
               <span className="shrink-0 text-[11.5px] text-muted">{p.place}</span>
               <span className="w-14 shrink-0 text-end font-mono text-[12px] tabular-nums">{delays[m]?.ms} ms</span>
             </div>
