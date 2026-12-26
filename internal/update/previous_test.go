@@ -104,7 +104,7 @@ func TestMacInstallScript(t *testing.T) {
 		name       string
 		keep, fail bool
 		bundle     string // what Linker.app holds afterwards
-		previous   string // what previous/Linker.app holds; "" none
+		previous   string // what the kept copy holds; "" none
 	}{
 		{"kept", true, false, "v2", "v1"},
 		{"no room", false, false, "v2", ""},
@@ -114,7 +114,7 @@ func TestMacInstallScript(t *testing.T) {
 			dir := t.TempDir()
 			bundle, staged := filepath.Join(dir, "Applications", "Linker.app"), filepath.Join(dir, "updates", "Linker.app")
 			prev := PreviousDir(filepath.Join(dir, "updates"))
-			for path, v := range map[string]string{bundle: "v1", staged: "v2", filepath.Join(prev, "Linker.app"): "v0"} {
+			for path, v := range map[string]string{bundle: "v1", staged: "v2", filepath.Join(prev, MacPreviousName): "v0"} {
 				os.MkdirAll(filepath.Join(path, "Contents"), 0o700)
 				os.WriteFile(filepath.Join(path, "Contents", "version"), []byte(v), 0o600)
 			}
@@ -132,7 +132,7 @@ func TestMacInstallScript(t *testing.T) {
 			if b, _ := os.ReadFile(filepath.Join(bundle, "Contents", "version")); string(b) != c.bundle {
 				t.Errorf("Linker.app holds %q", b)
 			}
-			b, err := os.ReadFile(filepath.Join(prev, "Linker.app", "Contents", "version"))
+			b, err := os.ReadFile(filepath.Join(prev, MacPreviousName, "Contents", "version"))
 			if c.previous == "" {
 				if _, serr := os.Stat(prev); !os.IsNotExist(serr) {
 					t.Errorf("previous left: %q", b)
@@ -140,7 +140,15 @@ func TestMacInstallScript(t *testing.T) {
 			} else if err != nil || string(b) != c.previous {
 				t.Errorf("previous holds %q (%v)", b, err)
 			}
-			for _, left := range []string{bundle + ".old", prev + ".new"} {
+			// macOS must not take the kept copy for an app, and Spotlight
+			// skips its folder.
+			if entries, _ := os.ReadDir(prev); c.previous != "" && (len(entries) != 1 || strings.HasSuffix(entries[0].Name(), ".app")) {
+				t.Errorf("kept as %v: an .app", entries)
+			}
+			if !strings.HasSuffix(prev, ".noindex") || !strings.HasSuffix(stagingDir(prev), ".noindex") {
+				t.Errorf("%s or its staging folder is indexed", prev)
+			}
+			for _, left := range []string{bundle + ".old", stagingDir(prev)} {
 				if _, err := os.Stat(left); !os.IsNotExist(err) {
 					t.Errorf("%s left", left)
 				}

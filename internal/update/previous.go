@@ -4,13 +4,26 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // PreviousDirName is the folder, beside the downloaded update files, where
 // an update keeps the Linker it replaced, so going back needs no download
 // (docs/design/update-channels-rollback.md). It holds one copy: the
-// version that ran before the last update.
-const PreviousDirName = "previous"
+// version that ran before the last update. The name ends in .noindex so
+// Spotlight skips it on macOS.
+const PreviousDirName = "previous.noindex"
+
+// MacPreviousName is the kept Linker.app's name. Without the .app suffix
+// macOS does not take it for an app: LaunchServices does not register it,
+// so linker:// links, Open With, Spotlight, login items and SMAppService
+// never pick the old copy by its bundle ID. Going back renames it to
+// Linker.app; a rename keeps its code signature valid.
+const MacPreviousName = "Linker.app.previous"
+
+// stagingDir is where dir's next contents are put together before they
+// replace it; it ends in .noindex too.
+func stagingDir(dir string) string { return strings.TrimSuffix(dir, ".noindex") + ".new.noindex" }
 
 // KeepRoom: the previous copy is kept only when the disk has this many
 // times its size free.
@@ -54,11 +67,11 @@ func PathSize(path string) int64 {
 
 // keepPrevious makes old (a file or folder about to be discarded) the
 // previous copy: dir then holds it alone, named name. It moves old there
-// (copying a file when the move crosses disks) through dir.new, so dir
+// (copying a file when the move crosses disks) through stagingDir, so dir
 // is never half-written. On failure old is removed and dir is left empty:
 // the copy it held is no longer the version before this one.
 func keepPrevious(old, dir, name string) error {
-	staging := dir + ".new"
+	staging := stagingDir(dir)
 	os.RemoveAll(staging)
 	err := os.MkdirAll(staging, 0o700)
 	if err == nil {
