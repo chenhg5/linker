@@ -293,6 +293,11 @@ func FromClash(p ClashProxy) (*Node, error) {
 			ALPN:        p.strs("alpn"),
 			Fingerprint: p.str("client-fingerprint"),
 		}
+		// mihomo's fingerprint pins the server's certificate. A value that
+		// is not a SHA-256 is left out (mihomo refuses such a line).
+		if fp, ok := CertSHA256Of(p.str("fingerprint")); ok {
+			n.TLS.CertSHA256 = fp
+		}
 		if r := p.sub("reality-opts"); len(r) > 0 {
 			n.TLS.Reality = realityOf(r.str("public-key"), r.str("short-id"))
 			if n.TLS.Fingerprint == "" {
