@@ -58,6 +58,40 @@ Device identity (`bindDeviceIdentity`, MAC lookup) and process names already run
 - **Logs:** the child streams lines, and `supervised` feeds them to the same sink `coreLogSink`. A crash's panic text goes to the child's stderr, which the parent captures into `crash.log`, as the desktop app's `crash.log` does today. Diagnostics then include it.
 - **Events:** `supervised` emits `core` events: "the core stopped unexpectedly (exit 2, panic: …); started again in 0.4 s".
 
+## Prototype (this branch)
+
+- **What's here:**
+  - `internal/core/child`: `Serve` (the child), and `Core`, the supervised core. It embeds the Helper's `remote.Client`, which dials the socket on each call, so one client lives across restarts. It also:
+    - remembers the last config and the lines chosen by hand, and replays both after a crash;
+    - restarts with backoff and gives up after 5 crashes in 10 minutes;
+    - polls the child's log ring once a second into the daemon's log sink;
+    - reports crashes as `core` events, with the exit status and the first `panic:` line.
+  - `cmd/linker-app`: `--core-child <socket>` dispatched first in `main`.
+  - `LINKER_CORE_PROCESS=1` turns the core process on. Off by default, so both ways can be measured.
+- **Not yet:**
+  - the fallback to the in-process core after giving up;
+  - `URLTestAlive` and `CheckRules` endpoints;
+  - a named pipe on Windows (AF_UNIX sockets, Windows 10 1803 and later, are used for now);
+  - `PR_SET_PDEATHSIG`;
+  - measurements in the real app.
+- **Tests:** `TestSupervisedRestartsACrashedCore` runs a real sing-box core in a child that panics in a goroutine:
+  - the proxy answers again;
+  - the line chosen by hand is back;
+  - the event names the panic;
+  - `Close` ends the child.
+
+  `TestSupervisedGivesUp`: after the sixth crash in 10 minutes it stops trying and says so.
+
+**Measured** on Linux with a minimal harness (one mixed inbound, direct outbound, 200 SOCKS greetings, after GC), not the full app:
+
+| | In process | Child process |
+|---|---|---|
+| `Start` to the port answering, first start | 3–4 ms | 26 ms (includes starting the child) |
+| Private memory (RssAnon) | 6.0–7.3 MB | 5.0 MB app + 6.9 MB core = 11.9 MB |
+| Crash to the port answering again | the app is gone | 50–60 ms (under `-race`) |
+
+So the cost is about +22 ms on the first start and about +5 MB private memory, below the +6 to 10 MB estimated. The rest still needs measuring: a large profile, 2,000 connections with the Connections page open, and the real app on macOS and Windows.
+
 ## Plan
 
 1. Prototype on this branch:

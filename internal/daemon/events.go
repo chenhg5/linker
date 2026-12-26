@@ -34,6 +34,11 @@ func (s *Service) event(kind, format string, a ...any) {
 	s.events.add(kind, fmt.Sprintf(format, a...), "", nil)
 }
 
+// CoreEvent records something that happened to the core outside the
+// daemon's own calls (the desktop app's core process crashing and starting
+// again), in the event log under "core".
+func (s *Service) CoreEvent(text string) { s.events.add("core", text, "", nil) }
+
 // Events returns up to limit of the latest events, oldest first.
 func (s *Service) Events(limit int) api.EventList {
 	s.events.mu.Lock()
