@@ -1573,7 +1573,7 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
-    await step(page, problems, shots, "Home: a long name in Fastest lines loses its middle, not its end", async () => {
+    await step(page, problems, shots, "Home: a long name in the Line card and in Fastest lines loses its middle, not its end", async () => {
       // The fixture's lines reach nothing: made-up lines with delays, whose
       // names share a long start and differ only at the end.
       const names = [1, 2, 3, 4, 5].map((i) => `Japan Tokyo Premium IEPL Dedicated Line Netflix Disney ChatGPT Unlock Low Latency 0${i} x${i}.0`);
@@ -1597,8 +1597,13 @@ async function interactions(browser, base, api, shots) {
           for (const theme of THEMES) {
             await page.evaluate((v) => document.documentElement.setAttribute("data-theme", v), theme);
             await sleep(200);
-            await page.screenshot({ path: path.join(shots, `home-fastest-long-${theme}-${width}.png`) });
+            await page.screenshot({ path: path.join(shots, `home-long-names-${theme}-${width}.png`) });
           }
+          const inUse = await page.locator("[data-line-card] [data-cut]").evaluate((el) => {
+            const seen = el.querySelector("[aria-hidden]");
+            return { text: seen.textContent, title: el.title, lines: new Set(Array.from(seen.getClientRects(), (r) => Math.round(r.top))).size, over: seen.getBoundingClientRect().width - el.getBoundingClientRect().width };
+          });
+          if (inUse.lines !== 2 || inUse.over > 0.5 || !inUse.text.startsWith("Japan Tokyo") || !inUse.text.includes("…") || !inUse.text.endsWith("01 x1.0") || inUse.title !== all[0]) throw new Error(`the Line card at ${width}: ${JSON.stringify(inUse)}`);
           const rows = await card.locator("[data-cut]").evaluateAll((els) =>
             els.map((el) => {
               const seen = el.querySelector("[aria-hidden]");
