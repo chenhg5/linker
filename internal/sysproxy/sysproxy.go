@@ -29,5 +29,10 @@ func Enable(host string, port int) error { return enable(host, port) }
 // Disable turns the OS proxy off.
 func Disable() error { return disable() }
 
+// DisableAt turns off only the proxy settings that point at one of servers
+// (host:port), and leaves any other proxy as it is (macOS, for the Linker
+// Helper).
+func DisableAt(servers ...string) error { return disableAt(servers...) }
+
 // Get reads the OS proxy setting.
 func Get() (Status, error) { return get() }

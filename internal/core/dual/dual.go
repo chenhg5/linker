@@ -121,6 +121,15 @@ func (d *Core) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
 	return core.HelperLogs{}, ErrNoHelper
 }
 
+// SetSystemProxy asks the Linker Helper to set or clear the system proxy,
+// whichever core is in use.
+func (d *Core) SetSystemProxy(ctx context.Context, on bool, host string, port int) error {
+	if r, ok := d.Remote.(core.SystemProxySetter); ok {
+		return r.SetSystemProxy(ctx, on, host, port)
+	}
+	return ErrNoHelper
+}
+
 // HelperReady reports whether the helper answers now.
 func (d *Core) HelperReady(ctx context.Context) bool {
 	return d.Remote != nil && d.Remote.Ping(ctx) == nil

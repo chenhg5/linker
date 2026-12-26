@@ -443,6 +443,16 @@ func (c *Client) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
 	return l, err
 }
 
+// SetSystemProxy implements core.SystemProxySetter. A Helper without
+// core.FeatureSystemProxy does not serve it (errNoPath).
+func (c *Client) SetSystemProxy(ctx context.Context, on bool, host string, port int) error {
+	return c.call(ctx, "/system-proxy", struct {
+		Enabled bool   `json:"enabled"`
+		Host    string `json:"host"`
+		Port    int    `json:"port"`
+	}{on, host, port}, nil)
+}
+
 // HelperFeatures are what the helper can do (core.HelperFeatures); none
 // when it does not answer or is older than features.
 func (c *Client) HelperFeatures() []string { return c.info().Features }

@@ -769,6 +769,8 @@
 "reason.sub.network.hint" = "检查网络和地址是否正确；有的服务商要先连上它的线路才能更新订阅。";
 "reason.sysproxy.admin" = "macOS 只允许管理员更改系统代理";
 "reason.sysproxy.admin.hint" = "可以打开「增强模式」，它不需要系统代理。也可以换用管理员账户，或在「系统设置 › 隐私与安全性 › 高级」里关掉「访问系统范围的设置需要管理员密码」。";
+"reason.sysproxy.helper_outdated" = "macOS 只允许管理员更改系统代理，而 Linker Helper 版本太旧，不能代为设置";
+"reason.sysproxy.helper_outdated.hint" = "打开一次「增强模式」就会更新 Linker Helper，之后它就能替你设置系统代理，关掉增强模式后也可以。";
 "reason.sysproxy.na" = "这个系统不能自动设置系统代理";
 "reason.sysproxy.na.hint" = "请手动把 App 或浏览器的代理设为 Linker 的地址。";
 "reason.update.checksum" = "文件校验没通过";

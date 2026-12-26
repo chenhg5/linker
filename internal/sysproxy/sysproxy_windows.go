@@ -90,3 +90,5 @@ func effective() (Proxies, error) {
 	pac, _, _ := k.GetStringValue("AutoConfigURL")
 	return parseWinINet(en == 1, server, pac), nil
 }
+
+func disableAt(...string) error { return ErrUnsupported }
