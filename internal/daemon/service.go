@@ -850,7 +850,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	s.lanGW.plan = s.lanGatewayPlanFor(p)
 	s.lanBound = s.lanAuthAddrs(p)
 	s.lanSources = s.lanSourcePrefixes(p)
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANSources: s.lanSources, LANGateway: lanGatewayOptions(s.lanGW.plan), TUNName: s.appBlockTUNName(p), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, SelfUID: s.selfUID(), LANAddrs: s.lanBound, LANSources: s.lanSources, LANGateway: lanGatewayOptions(s.lanGW.plan), TUNName: s.appBlockTUNName(p), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
