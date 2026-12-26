@@ -1,0 +1,46 @@
+name: Probe macOS web view memory
+# Temporary: why the web view's memory grows on macOS with Requests open.
+on:
+  push:
+    branches: [claude/probe-mac-webview-growth]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [as-is, fetch-only]
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fetch the list, but keep showing the first one
+        if: matrix.variant == 'fetch-only'
+        run: |
+          python3 - <<'PY'
+          p='web/src/pages/Requests.tsx'; s=open(p).read()
+          a='const { data, error, reload } = usePoll(recent, 1500, paused);'
+          assert s.count(a)==1
+          s=s.replace(a,'const { data: fresh, error, reload } = usePoll(recent, 1500, paused);\n  const first = useRef<typeof fresh>(undefined);\n  if (!first.current) first.current = fresh;\n  const data = first.current;')
+          open(p,'w').write(s)
+          PY
+          cd web && npm ci && npm run build
+      - run: make preview-app
+      - name: Measure
+        run: |
+          app="bin/Linker Preview.app/Contents"; out=$PWD/out; mkdir -p "$out"
+          go build -o bin/app-resources ./scripts/bench/app-resources
+          (for m in 5 12 19 26; do sleep 420; for p in $(pgrep -f WebKit.WebContent); do
+             { date; ps -o pid,rss,etime,command -p "$p"; sudo footprint -p "$p" 2>&1 | head -60; sudo vmmap --summary "$p" 2>&1 | tail -70; } > "$out/web-$m-$p.txt"
+             [ "$m" = 26 ] && sudo heap -s "$p" 2>&1 | head -80 > "$out/heap-$p.txt"
+           done; done; true) &
+          caffeinate -dimsu bin/app-resources run --app "$app/MacOS/linker-app" --cli "$app/Resources/linker" --rounds 1 --settle 10s --window 15s --open 26m --out "$out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.variant }}
+          path: out
