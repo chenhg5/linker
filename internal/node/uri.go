@@ -446,6 +446,14 @@ func parseStdURI(raw, typ string) (*Node, error) {
 		if a := q.Get("alpn"); a != "" {
 			t.ALPN = strings.Split(a, ",")
 		}
+		// A pinned certificate: Hysteria 2's pinSHA256, Xray's pcs (a
+		// comma-separated list; the first SHA-256 is kept).
+		for _, s := range strings.Split(firstNonEmpty(q.Get("pinSHA256"), q.Get("pcs")), ",") {
+			if pin, ok := CertSHA256Of(s); ok {
+				t.CertSHA256 = pin
+				break
+			}
+		}
 		if e := q.Get("ech"); e != "" {
 			t.ECH = &ECH{Enabled: true}
 			if !boolQ(q, "ech") {

@@ -860,7 +860,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// Nor one that does not know the system resolver's stand-in.
 		NoSystemDNS: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureSystemDNS),
 		// Nor XHTTP lines, from a Helper without them.
-		NoXHTTP: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureXHTTP)})
+		NoXHTTP: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureXHTTP),
+		// Nor AnyTLS lines that pin a certificate.
+		NoCertificatePin: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureCertificatePin)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}

@@ -35,7 +35,10 @@ const (
 	TypeFallback    = "linker-fallback"
 	TypeSmart       = "linker-smart"
 	// TypeAmneziaWG is Linker's AmneziaWG endpoint (core/singbox/amneziawg.go).
-	TypeAmneziaWG    = "linker-amneziawg"
+	TypeAmneziaWG = "linker-amneziawg"
+	// TypeAnyTLS is Linker's AnyTLS outbound for lines that pin the
+	// server's certificate (core/singbox/anytls.go).
+	TypeAnyTLS       = "linker-anytls"
 	TypeTailscaleDNS = "linker-tailscale-dns"
 	// TypeDNSFallback asks its first server, and its other servers when the
 	// first does not answer in time (core/singbox dnsfallback.go).
@@ -89,6 +92,10 @@ const FeatureSystemDNS = "system_dns"
 // FeatureXHTTP: the Helper runs TypeXHTTP lines (built with with_xhttp).
 const FeatureXHTTP = "xhttp"
 
+// FeatureCertificatePin: the Helper runs TypeAnyTLS lines, which pin the
+// server's certificate.
+const FeatureCertificatePin = "certificate_sha256"
+
 // FeatureSystemProxy: the Helper sets and clears the system proxy when the
 // user may not (SystemProxySetter). macOS only.
 const FeatureSystemProxy = "system_proxy"
@@ -100,7 +107,7 @@ const HelperSetsSystemProxy = runtime.GOOS == "darwin"
 var HelperFeatures = helperFeatures()
 
 func helperFeatures() []string {
-	f := []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS}
+	f := []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS, FeatureCertificatePin}
 	f = append(f, xhttpFeature...)
 	if HelperSetsSystemProxy {
 		f = append(f, FeatureSystemProxy)

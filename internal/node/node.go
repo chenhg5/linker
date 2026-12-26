@@ -6,6 +6,7 @@
 package node
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -247,8 +248,27 @@ type TLS struct {
 	Insecure    bool     `yaml:"insecure,omitempty" json:"insecure,omitempty"`
 	ALPN        []string `yaml:"alpn,omitempty" json:"alpn,omitempty"`
 	Fingerprint string   `yaml:"fingerprint,omitempty" json:"fingerprint,omitempty"` // uTLS: chrome, firefox, safari, ...
-	Reality     *Reality `yaml:"reality,omitempty" json:"reality,omitempty"`
-	ECH         *ECH     `yaml:"ech,omitempty" json:"ech,omitempty"`
+	// CertSHA256 pins the server's certificate: the SHA-256 of the
+	// certificate the server sends, in lowercase hex (Clash's
+	// "fingerprint"). A pinned line accepts that certificate whatever its
+	// issuer and names, and no other.
+	CertSHA256 string   `yaml:"certificate_sha256,omitempty" json:"certificate_sha256,omitempty"`
+	Reality    *Reality `yaml:"reality,omitempty" json:"reality,omitempty"`
+	ECH        *ECH     `yaml:"ech,omitempty" json:"ech,omitempty"`
+}
+
+// CertSHA256Of returns a certificate's SHA-256 as Linker keeps it
+// (lowercase hex, no colons) from the forms tools print it in (openssl's
+// AB:CD:..., or plain hex in either case), and false when s is not one.
+func CertSHA256Of(s string) (string, bool) {
+	h := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), ":", ""))
+	if len(h) != 64 {
+		return "", false
+	}
+	if _, err := hex.DecodeString(h); err != nil {
+		return "", false
+	}
+	return h, true
 }
 
 // Reality holds VLESS REALITY parameters.
@@ -272,6 +292,11 @@ func (n *Node) Validate() error {
 	// credentials skips only those (it connects nowhere until they are
 	// given); everything else is checked as usual.
 	need := !n.MissingCredentials
+	if t := n.TLS; t != nil && t.CertSHA256 != "" {
+		if _, ok := CertSHA256Of(t.CertSHA256); !ok {
+			return fmt.Errorf("node %q: certificate_sha256 %q is not a SHA-256 in hex", n.Name, t.CertSHA256)
+		}
+	}
 	switch n.Type {
 	case TypeShadowsocks:
 		if n.Method == "" || (need && n.Password == "") {
