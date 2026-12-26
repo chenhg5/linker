@@ -280,6 +280,7 @@ export interface Rule {
   sub?: string; // SUB-RULE: the sub-rule table it enters (policy is empty)
   source?: RuleSource; // which page wrote it
   error?: string; // set when Linker cannot read the line
+  own?: boolean; // the person added it: no imported configuration brought it
   removed_by?: string; // an override deletes it from the rules in force
   gone?: GoneLine; // its policy is a line that is gone now
 }
@@ -1451,10 +1452,10 @@ export const api = {
   unlock: () => call<UnlockState>("GET", "/v1/unlock", undefined, 10000),
   checkUnlock: (req: UnlockCheckRequest) => call<UnlockCheck>("POST", "/v1/unlock/check", req),
   cancelUnlock: () => call<{ canceled: boolean }>("POST", "/v1/unlock/cancel", {}),
-  importSurge: (conf: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run, override}),
+  importSurge: (conf: string, dry_run = false, override?: string[], keep_rules?: boolean) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run, override, keep_rules}),
 	 detectProfiles: () => call<{profiles:MigrationCandidate[]}>("GET", "/v1/profile/detect"),
-	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string,override?:string[]) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id,override}),
-  importClash: (yaml: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run, override}),
+	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string,override?:string[],keep_rules?:boolean) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id,override,keep_rules}),
+  importClash: (yaml: string, dry_run = false, override?: string[], keep_rules?: boolean) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run, override, keep_rules}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   removeDuplicateLines: (names?: string[], dry_run = false) => call<Change & { lines: DuplicateLine[] }>("POST", "/v1/nodes/duplicates/remove", { names, dry_run }),
@@ -1721,6 +1722,19 @@ export interface ProfileImportResult extends Change {
   // named in the request's override. dns.hosts and dns.policy are counts.
   settings?: ImportSetting[];
   overrides?: KeptOverride[]; // the profile's overrides, kept and applied to the imported routing
+  // The rules the person added, kept above the imported ones or not. When
+  // Linker cannot tell which are theirs (own_rules_known false): the rules
+  // the config does not have, to choose.
+  own_rules?: OwnRule[];
+  own_rules_known?: boolean;
+  own_rules_kept?: boolean;
+}
+
+export interface OwnRule {
+  rule: string;
+  becomes?: string; // the rule as kept, when its group has another name in the config
+  problem?: string; // why it cannot be kept
+  missing?: string; // what it names that is not there any more
 }
 
 export interface ImportSetting {

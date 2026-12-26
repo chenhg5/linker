@@ -324,6 +324,12 @@
 "imp.localTitle" = "配置里还设置了这些本机设置";
 "imp.looksLikeSub" = "这看起来是一个订阅地址";
 "imp.looksLikeSubHint" = "订阅会自动更新线路。建议添加为订阅，而不是当成一条线路。";
+"imp.ownRuleNot" = "无法保留：{name} 已经不在了";
+"imp.ownRules" = "保留我自己的 {n} 条规则";
+"imp.ownRulesHint" = "放在导入的规则前面，照样先生效。";
+"imp.ownRulesNone" = "你自己的规则无法保留";
+"imp.ownRulesOld" = "保留这份配置里没有的 {n} 条规则";
+"imp.ownRulesOldHint" = "Linker 分不清这些是你加的，还是以前导入的。以后会记住。";
 "imp.preview" = "预览";
 "imp.replace" = "已识别 {format} 配置。请先预览：导入会替换线路、策略组和规则，并保存恢复点。";
 "imp.skipped" = "跳过 {item}：{reason}";
@@ -863,6 +869,8 @@
 "rules.new" = "新建规则";
 "rules.noResolveHint" = "这条规则不为网站查询 IP 地址";
 "rules.noRuleSets" = "还没有规则列表（在网站页添加）";
+"rules.own" = "我的";
+"rules.ownHint" = "你自己加的。订阅更新不会改动它，重新导入配置时也会保留。";
 "rules.pol.builtin" = "内置";
 "rules.pol.groups" = "策略组";
 "rules.pol.nodes" = "节点";

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chenhg5/linker/internal/node"
@@ -407,6 +408,19 @@ func DefaultFor(id string) *Profile {
 	p.Rules = append(p.Rules, "MATCH,Proxy")
 	return p
 }
+
+// StarterRules are the rules a new profile has in any region.
+var StarterRules = sync.OnceValue(func() []string {
+	var out []string
+	for _, r := range region.All {
+		for _, line := range DefaultFor(r.ID).Rules {
+			if !slices.Contains(out, line) {
+				out = append(out, line)
+			}
+		}
+	}
+	return out
+})
 
 // Load reads a profile from path.
 func Load(path string) (*Profile, error) {

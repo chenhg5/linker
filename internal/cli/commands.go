@@ -2679,7 +2679,7 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "rule", Verb: "list", Summary: "list rules in match order", Run: get[api.RuleList]("/v1/rules"), Human: humanRules,
+			Noun: "rule", Verb: "list", Summary: "list rules in match order; own marks those you added rather than an imported configuration", Run: get[api.RuleList]("/v1/rules"), Human: humanRules,
 		},
 		{
 			Noun: "rule", Verb: "types", Summary: "list rule types, and the policies and rule sets rules can name",
@@ -2968,7 +2968,7 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "migrate", Summary: "import a detected configuration ID, saving a recovery point first", DryRun: true,
-			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}, keepRulesFlag},
 			Run:   migrateProfile, Human: humanMigratedProfile,
 		},
 		{
@@ -3009,14 +3009,14 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "import-surge", DryRun: true,
-			Summary: "replace proxies, groups and rules with a converted Surge config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Summary: "replace proxies, groups and rules with a converted Surge config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them, and so are the rules you added (--keep-rules)",
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}, keepRulesFlag},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
 					return nil, err
 				}
-				return do[api.SurgeImportResult](ctx, e, http.MethodPost, "/v1/profile/import-surge", api.SurgeImport{Conf: text, DryRun: dry(e), Override: overrides(e)})
+				return do[api.SurgeImportResult](ctx, e, http.MethodPost, "/v1/profile/import-surge", api.SurgeImport{Conf: text, DryRun: dry(e), Override: overrides(e), KeepRules: keepRules(e)})
 			},
 			Human: func(w io.Writer, v any) {
 				r := v.(api.SurgeImportResult)
@@ -3025,19 +3025,20 @@ func init() {
 				for _, d := range r.Dropped {
 					fmt.Fprintf(w, "dropped %s: %s\n", d.Item, d.Reason)
 				}
+				humanOwnRules(w, r)
 				humanImportSettings(w, r.Settings)
 			},
 		},
 		{
 			Noun: "profile", Verb: "import-clash", DryRun: true,
-			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them, and so are the rules you added (--keep-rules)",
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}, keepRulesFlag},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
 					return nil, err
 				}
-				return do[api.ClashImportResult](ctx, e, http.MethodPost, "/v1/profile/import-clash", api.ClashImport{YAML: text, DryRun: dry(e), Override: overrides(e)})
+				return do[api.ClashImportResult](ctx, e, http.MethodPost, "/v1/profile/import-clash", api.ClashImport{YAML: text, DryRun: dry(e), Override: overrides(e), KeepRules: keepRules(e)})
 			},
 			Human: func(w io.Writer, v any) {
 				r := v.(api.ClashImportResult)
@@ -3046,6 +3047,7 @@ func init() {
 				for _, d := range r.Dropped {
 					fmt.Fprintf(w, "dropped %s: %s\n", d.Item, d.Reason)
 				}
+				humanOwnRules(w, r)
 				humanImportSettings(w, r.Settings)
 			},
 		},
@@ -3457,6 +3459,8 @@ func humanRules(w io.Writer, v any) {
 			fmt.Fprintf(w, "%3d  %s  (line %s is gone, using %s)\n", i, r.Line, r.Gone.Line, r.Gone.Using)
 		case r.Source == api.RuleSourceDevice:
 			fmt.Fprintf(w, "%3d  %s  (device)\n", i, r.Line)
+		case r.Own:
+			fmt.Fprintf(w, "%3d  %s  (yours)\n", i, r.Line)
 		default:
 			fmt.Fprintf(w, "%3d  %s\n", i, r.Line)
 		}

@@ -741,6 +741,9 @@ type RuleInfo struct {
 	profile.Rule
 	Source string `json:"source,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Own: the person added it; no import of a configuration brought it.
+	// Left out when nothing was imported, or when Linker cannot tell.
+	Own bool `json:"own,omitempty"`
 	// Gone: the rule's policy is a line that is gone now.
 	Gone *GoneLine `json:"gone,omitempty"`
 	// RemovedBy is the override that deletes this rule from the rules in
@@ -855,6 +858,10 @@ type ClashImport struct {
 	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
 	// Others are kept; see Settings in the result.
 	Override []string `json:"override,omitempty"`
+	// KeepRules keeps the rules the person added above the imported ones, or
+	// not (see OwnRules in the result). Left out: kept when Linker can tell
+	// which are theirs.
+	KeepRules *bool `json:"keep_rules,omitempty"`
 }
 
 // ClashImportResult reports a Clash conversion.
@@ -895,6 +902,27 @@ type ClashImportResult struct {
 	// applies them to the imported routing. Warnings say what of them
 	// no longer matches (or no longer fits) the result.
 	Overrides []KeptOverride `json:"overrides,omitempty"`
+	// OwnRules are the rules the person added. OwnRulesKept: they are (in a
+	// preview: would be) above the imported ones, but for those with a
+	// Problem. OwnRulesKnown false: Linker cannot tell which are theirs, as
+	// the profile may come from an import it kept no record of; OwnRules
+	// are then the rules the configuration does not have, for the person to
+	// choose.
+	OwnRules      []OwnRule `json:"own_rules,omitempty"`
+	OwnRulesKnown bool      `json:"own_rules_known"`
+	OwnRulesKept  bool      `json:"own_rules_kept"`
+}
+
+// OwnRule is a rule the person added, in an import's result.
+type OwnRule struct {
+	Rule string `json:"rule"`
+	// Becomes is the rule as kept, when its policy has another name in the
+	// configuration (the main group).
+	Becomes string `json:"becomes,omitempty"`
+	// Problem says why it cannot be kept: Missing, the policy, rule list,
+	// sub-rule table or listener it names, is not there any more.
+	Problem string `json:"problem,omitempty"`
+	Missing string `json:"missing,omitempty"`
 }
 
 // KeptOverride is an override an import keeps.
@@ -1972,6 +2000,10 @@ type SurgeImport struct {
 	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
 	// Others are kept; see Settings in the result.
 	Override []string `json:"override,omitempty"`
+	// KeepRules keeps the rules the person added above the imported ones, or
+	// not (see OwnRules in the result). Left out: kept when Linker can tell
+	// which are theirs.
+	KeepRules *bool `json:"keep_rules,omitempty"`
 }
 type SurgeImportResult = ClashImportResult
 
@@ -1988,6 +2020,10 @@ type ProfileMigration struct {
 	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
 	// Others are kept; see Settings in the result.
 	Override []string `json:"override,omitempty"`
+	// KeepRules keeps the rules the person added above the imported ones, or
+	// not (see OwnRules in the result). Left out: kept when Linker can tell
+	// which are theirs.
+	KeepRules *bool `json:"keep_rules,omitempty"`
 }
 
 type ProfileMigrationResult struct {

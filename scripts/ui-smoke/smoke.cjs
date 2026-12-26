@@ -4916,6 +4916,46 @@ async function interactions(browser, base, api, shots) {
       await row.waitFor({ state: "detached" });
     });
 
+    await step(page, problems, shots, "importing a configuration keeps the person's own rules", async () => {
+      const mine = "DOMAIN-SUFFIX,own-smoke.example,DIRECT";
+      await api("POST", "/v1/rules/add", { rule: mine });
+      let sent;
+      let known = false; // this daemon's profile was written by hand: it cannot tell
+      const fixture = async (route) => {
+        const req = route.request().postDataJSON();
+        if (!req.dry_run) sent = req;
+        // Nothing is imported for real: later steps use this profile.
+        const real = await (await route.fetch({ postData: JSON.stringify({ ...req, dry_run: true }) })).json();
+        await route.fulfill({ json: known ? { ...real, own_rules_known: true, own_rules_kept: true, own_rules: [{ rule: mine }, { rule: "DOMAIN-SUFFIX,gone.example,Old line", problem: "x", missing: "Old line" }] } : real });
+      };
+      await page.route("**/v1/profile/import-clash", fixture);
+      try {
+        for (known of [false, true]) {
+          await go("locations");
+          await page.getByRole("button", { name: "Add", exact: true }).click();
+          const dlg = page.getByRole("dialog");
+          await dlg.locator("textarea").fill("proxies:\n  - {name: New, type: http, server: 127.0.0.1, port: 9}\nproxy-groups:\n  - {name: Main, type: select, proxies: [New]}\nrules:\n  - MATCH,Main\n");
+          await dlg.getByRole("button", { name: "Preview", exact: true }).click();
+          const own = dlg.locator("[data-own-rules]");
+          await own.waitFor();
+          const text = await own.textContent();
+          if (!text.includes(mine)) throw new Error(`own rules: ${text}`);
+          if (known && (!text.includes("Keep my rule") || !text.includes("Not kept: Old line is no longer there"))) throw new Error(`own rules: ${text}`);
+          const box = own.getByRole("checkbox");
+          if ((await box.isChecked()) !== known) throw new Error(`keep my rules ticked: ${!known}, Linker knows: ${known}`);
+          await own.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: path.join(shots, `import-own-rules-${known ? "known" : "old"}.png`) });
+          await box.click();
+          await dlg.getByRole("button", { name: "Import", exact: true }).click();
+          await dlg.waitFor({ state: "detached" });
+          if (sent?.keep_rules !== !known) throw new Error(`sent keep_rules ${sent?.keep_rules}`);
+        }
+      } finally {
+        await page.unroute("**/v1/profile/import-clash", fixture);
+        await api("POST", "/v1/rules/remove", { rule: mine });
+      }
+    });
+
     await step(page, problems, shots, "share a node and export nodes on the Policies page", async () => {
       await go("policies");
       const row = page.locator("tbody tr").filter({ has: page.locator("td:first-child", { hasText: /^Tokyo 01$/ }) });

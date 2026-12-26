@@ -482,7 +482,9 @@ type Service struct {
 	bg background
 
 	restorePreviews map[string]restorePreview
-	restoring       bool // guarded by mu; selections are supplied by a confirmed restore
+	imported        *importedRules // which rules imports brought (ownrules.go); nil: cannot tell; guarded by mu
+	importOwn       *ownRules      // guarded by mu; the change being applied is an import (applyConfig takes it)
+	restoring       bool           // guarded by mu; selections are supplied by a confirmed restore
 	mu              sync.Mutex
 	prof            *profile.Profile
 	rev             string
@@ -677,8 +679,11 @@ func New(cfg Config) (*Service, error) {
 		if err := p.Save(s.profilePath()); err != nil {
 			return nil, err
 		}
+		s.setImportedRules(&importedRules{Rules: map[string]int{}}) // nothing imported yet
 	case err != nil:
 		return nil, err
+	default:
+		s.loadImportedRules()
 	}
 	if migrateAutoGroups(p) {
 		// Linker's own automatic groups now choose per destination.
@@ -953,6 +958,8 @@ func (s *Service) apply(p *profile.Profile, dry bool, sm summary) (api.Change, e
 }
 
 func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupReason string) (api.Change, error) {
+	own := s.importOwn
+	s.importOwn = nil
 	clearRestoredMarks(p)
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
@@ -1001,6 +1008,12 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	if err := p.Save(s.profilePath()); err != nil {
 		s.netOv = prevOv
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
+	}
+	switch {
+	case own != nil:
+		s.recordImport(p, *own)
+	case !s.restoring:
+		s.rulesChanged(p)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
 	s.updateLogSecrets()
@@ -1876,9 +1889,13 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	}
 	// Lines a subscription serves are not copied: a provider's config
 	// carries them inline, and the copy would be listed twice.
-	folded, _, _ := s.foldDuplicates(p, nil)
+	brings := len(p.Rules)
+	own := s.keepOwnRules(s.prof, p, req.KeepRules)
+	folded, renamed, _ := s.foldDuplicates(p, nil)
+	own.follow(renamed)
 	off := s.fitOverrides(p)
 	before := s.prof
+	s.importOwn = &own
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
 	if err != nil {
 		return api.ClashImportResult{}, err
@@ -1892,7 +1909,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	if ch.Applied && len(added) > 0 {
 		s.kickUpdates() // fetch the new subscriptions now, not at the next tick
 	}
-	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, InSubscription: folded, MainGroup: mainGroupOf(p), Settings: settings,
+	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: brings, Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, InSubscription: folded, MainGroup: mainGroupOf(p), Settings: settings,
 		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}
 	for _, e := range p.Proxies {
 		if n, err := e.Resolve(); err == nil {
@@ -1902,6 +1919,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	for _, g := range p.Groups {
 		res.GroupNames = append(res.GroupNames, g.Name)
 	}
+	own.report(&res)
 	res.Overrides = s.keptOverrides(p, off)
 	return res, nil
 }

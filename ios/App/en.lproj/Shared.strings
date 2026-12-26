@@ -324,6 +324,12 @@
 "imp.localTitle" = "The config also sets these settings of this computer";
 "imp.looksLikeSub" = "This looks like a subscription address";
 "imp.looksLikeSubHint" = "A subscription keeps your lines up to date. Add it as a subscription instead of a single line.";
+"imp.ownRuleNot" = "Not kept: {name} is no longer there";
+"imp.ownRules" = "{n, plural, one {Keep my rule} other {Keep my # rules}}";
+"imp.ownRulesHint" = "They go above the imported rules, so they still win.";
+"imp.ownRulesNone" = "Your own rules cannot be kept";
+"imp.ownRulesOld" = "Keep {n, plural, one {# rule} other {# rules}} this configuration does not have";
+"imp.ownRulesOldHint" = "Linker cannot tell whether you added these or an earlier import did. From now on it remembers.";
 "imp.preview" = "Preview";
 "imp.replace" = "Detected {format} configuration. Preview first: importing replaces lines, groups and rules, and saves a recovery point.";
 "imp.skipped" = "skipped {item}: {reason}";
@@ -863,6 +869,8 @@
 "rules.new" = "New rule";
 "rules.noResolveHint" = "don't look up a website's address for this rule";
 "rules.noRuleSets" = "No rule lists yet (add one on the Sites page)";
+"rules.own" = "Mine";
+"rules.ownHint" = "Added by you. Subscription updates never change it, and importing a configuration again keeps it.";
 "rules.pol.builtin" = "Built in";
 "rules.pol.groups" = "Groups";
 "rules.pol.nodes" = "Nodes";
