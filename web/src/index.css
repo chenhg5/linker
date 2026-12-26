@@ -402,6 +402,28 @@ select,
   }
 }
 
+/* The ring around Home's dot while connected: three pulses when it
+   appears, then still. An endless one makes the whole window repaint at
+   the screen's full rate for as long as Home is open. */
+@keyframes on-ring {
+  from {
+    opacity: 1;
+  }
+  75%, 100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+.on-ring {
+  opacity: 0;
+  animation: on-ring 1s cubic-bezier(0, 0, 0.2, 1) 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .on-ring {
+    animation: none;
+  }
+}
+
 /* A setting reached from a link on Home (goTo with an anchor): a short
    accent glow that fades, in both themes. */
 @keyframes anchor-flash {
