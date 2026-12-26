@@ -308,6 +308,7 @@ func (c *Core) Start(config []byte) error {
 	if c.platform != nil {
 		bindOwnerRules(b.Router().Rules(), opts, c.platform.UsePlatformConnectionOwnerFinder(), selfUID())
 	}
+	logLANRefusals(b.Router().Rules(), lanSourceRules(opts), c.lanRefusalLogf)
 	if c.platform == nil && opts.Route != nil {
 		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
 	}
