@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -465,4 +466,13 @@ func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
 		sm = sum(api.SumDeviceRoute, "device %s route: %s (new connections; device rule placed first)", "ip", deviceKey(ip.String(), mac), "via", via)
 	}
 	return s.apply(p, req.DryRun, sm)
+}
+
+// selfUID is the Android app's uid for compile.Options.SelfUID (the
+// core runs in the app's process); 0 elsewhere.
+func (s *Service) selfUID() int {
+	if s.platform != PlatformAndroid {
+		return 0
+	}
+	return os.Getuid()
 }

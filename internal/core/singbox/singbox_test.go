@@ -412,7 +412,7 @@ tun: true
 		y := strings.Replace(rich, "mode: rule", "mode: rule\nandroid: {per_app: "+perApp+", apps: [org.telegram.messenger, com.android.chrome]}", 1)
 		y = strings.Replace(y, "\nrules:\n", "\nrules:\n  - PROCESS-NAME,org.telegram.messenger,Proxy\n", 1)
 		y = strings.Replace(y, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
-		ab := compileProfile(t, y, compile.Options{Platform: compile.PlatformAndroid, Network: network, CacheFile: filepath.Join(t.TempDir(), "cache.db"),
+		ab := compileProfile(t, y, compile.Options{Platform: compile.PlatformAndroid, SelfUID: 10123, Network: network, CacheFile: filepath.Join(t.TempDir(), "cache.db"),
 			RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
 		// The plain WireGuard lines run on the AmneziaWG endpoint, every
 		// setting off (compile.unbatchedWireGuard).
@@ -421,6 +421,15 @@ tun: true
 		}
 		if err := c.Check(ab); err != nil {
 			t.Fatalf("Android %s profile: %v\n%s", perApp, err, ab)
+		}
+		// The app checks of each connection on the TUN (bindOwnerRules).
+		opts, err := parse(c.baseContext(), ab)
+		if err != nil {
+			t.Fatal(err)
+		}
+		marker, include := ownerRules(opts)
+		if wantInclude := map[string]int{"include": 1, "exclude": 0}[perApp]; len(marker) != 1 || len(include) != wantInclude {
+			t.Fatalf("Android %s profile: owner rules %v and %v", perApp, marker, include)
 		}
 	}
 	// A router's LAN capture (profile gateway). sing-box accepts
