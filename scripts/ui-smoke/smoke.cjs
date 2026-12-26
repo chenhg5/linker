@@ -3944,6 +3944,92 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings › Previous version: go back (asking about a changed profile) and remove", async () => {
+      // The update API is answered here: nothing is installed or removed.
+      const at = new Date(Date.now() - 86400000).toISOString();
+      const keptUntil = new Date(Date.now() + 29 * 86400000).toISOString();
+      const prev = { version: "v0.3.7", at, until: keptUntil, can_rollback: true };
+      let cur = { current: "v0.3.8", latest: "v0.3.8", newer: false };
+      let changed = false;
+      const bodies = [];
+      const upd = (r) => {
+        const what = new URL(r.request().url()).pathname;
+        if (what.endsWith("/rollback")) {
+          const body = JSON.parse(r.request().postData() || "{}");
+          bodies.push(body);
+          const res = { version: "v0.3.7", from: "v0.3.8", profile_changed: changed, dry_run: !!body.dry_run, forgotten: !!body.forget };
+          if (changed) res.changes = [{ kind: "mode", text: "mode" }];
+          res.profile = changed ? body.profile : "unchanged";
+          return r.fulfill({ json: res });
+        }
+        return r.fulfill({ json: cur });
+      };
+      await page.route("**/v1/update**", upd);
+      const row = page.locator("main [data-previous-version]");
+      const dlg = page.locator("[role=dialog][aria-modal=true]");
+      const open = async () => {
+        await page.goto(`${base}/#settings`);
+        await page.reload();
+        await page.locator("main [data-update]").waitFor();
+      };
+      try {
+        // None kept: no row.
+        await open();
+        await sleep(300);
+        if (await row.count()) throw new Error("a Previous version row with nothing kept");
+
+        // Kept, profile unchanged: one click after the dry run.
+        cur = { ...cur, previous: prev };
+        await open();
+        await row.waitFor();
+        if (!(await row.innerText()).includes("v0.3.7")) throw new Error(`row: ${await row.innerText()}`);
+        await row.getByRole("button", { name: "Go back to v0.3.7" }).click();
+        await dlg.getByText("Your profile hasn't changed since the update.").waitFor();
+        if (!bodies.at(-1)?.dry_run) throw new Error(`the dialog did not ask first: ${JSON.stringify(bodies)}`);
+        await row.locator("..").screenshot({ path: path.join(shots, "previous-version.png") }).catch(() => {});
+        await dlg.locator("[data-go-back-confirm]").click();
+        await until(async () => bodies.some((b) => !b.dry_run && !b.forget), "the rollback request");
+        const sent = bodies.find((b) => !b.dry_run && !b.forget);
+        if (sent.profile) throw new Error(`profile choice sent for an unchanged profile: ${JSON.stringify(sent)}`);
+        await until(async () => (await page.locator("main [data-update]").innerText()).includes("Reopening"), "Reopening after going back");
+        if (await row.count()) throw new Error("the Previous version row stays while Linker reopens");
+
+        // Kept, profile changed: Go back waits for a choice, then sends it.
+        changed = true;
+        bodies.length = 0;
+        await open();
+        await row.getByRole("button", { name: "Go back to v0.3.7" }).click();
+        await dlg.getByText("Your profile changed since the update. Which one should v0.3.7 use?").waitFor();
+        const confirm = dlg.locator("[data-go-back-confirm]");
+        if (await confirm.isEnabled()) throw new Error("Go back is enabled before a profile choice");
+        await dlg.locator("[data-profile-choice=restore]").check();
+        await confirm.click();
+        await until(async () => bodies.some((b) => !b.dry_run), "the rollback request");
+        if (bodies.find((b) => !b.dry_run).profile !== "restore") throw new Error(`sent ${JSON.stringify(bodies)}`);
+
+        // Remove asks first, then forgets the copy.
+        bodies.length = 0;
+        await open();
+        await row.getByRole("button", { name: "Remove" }).click();
+        await dlg.getByText("Remove the previous version?").waitFor();
+        cur = { ...cur, previous: undefined };
+        await dlg.getByRole("button", { name: "Remove" }).click();
+        await until(async () => bodies.some((b) => b.forget && !b.dry_run), "the forget request");
+        await row.waitFor({ state: "detached" });
+        cur = { ...cur, previous: prev };
+        await open();
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+        }
+      } finally {
+        await page.unroute("**/v1/update**", upd);
+        await page.setViewportSize({ width: 1100, height: 800 });
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: manifest fallback, check error kinds and unknown download size", async () => {
       const rel = { current: "v0.6.3", latest: "v9.0.0", newer: true, notes: "", url: "https://example.invalid/release", asset: "Linker_v9.0.0_macos.dmg", can_install: true };
       let cur = { ...rel };
