@@ -126,7 +126,11 @@ func ShareURI(n Node) (string, []string, error) {
 			q.Set("fp", t.Fingerprint)
 		}
 		if t.CertSHA256 != "" {
-			lost("the certificate fingerprint")
+			if n.Type == TypeHysteria2 {
+				q.Set("pinSHA256", t.CertSHA256)
+			} else {
+				q.Set("pcs", t.CertSHA256)
+			}
 		}
 		if len(t.ALPN) > 0 {
 			q.Set("alpn", strings.Join(t.ALPN, ","))

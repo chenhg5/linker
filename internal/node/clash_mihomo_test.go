@@ -89,8 +89,17 @@ func TestClashCertificateFingerprint(t *testing.T) {
 	if err != nil || p["fingerprint"] != pin {
 		t.Fatalf("export: %v %v", p, err)
 	}
-	if _, warns, err := ShareURI(*n); err != nil || len(warns) != 1 || !strings.Contains(warns[0], "fingerprint") {
-		t.Fatalf("share link warnings: %v %v", warns, err)
+	// Share links carry it as Xray's pcs (Hysteria 2: pinSHA256), and
+	// read it back.
+	link, warns, err := ShareURI(*n)
+	if err != nil || len(warns) != 0 || !strings.Contains(link, "pcs="+pin) {
+		t.Fatalf("share link %q: %v %v", link, warns, err)
+	}
+	for _, l := range []string{link, "hysteria2://pw@h.example.com:443?pinSHA256=" + colons + "#H", "anytls://pw@a.example.com:443?pcs=zz," + pin + "#A"} {
+		back, err := ParseURI(l)
+		if err != nil || back.TLS.CertSHA256 != pin {
+			t.Fatalf("%s: %+v %v", l, back, err)
+		}
 	}
 	n.TLS.CertSHA256 = "zz"
 	if err := n.Validate(); err == nil {
