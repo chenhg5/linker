@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+    # A pull request that only changes docs runs nothing: each run takes
+    # macOS machines, which are few and shared by every pull request.
+    # SKILL.md is built into linker and tested, so it still counts. Pushes
+    # to main still run everything.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "internal/skill/SKILL.md"
 
 concurrency:
   group: ci-${{ github.ref }}

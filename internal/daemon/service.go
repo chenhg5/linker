@@ -717,6 +717,7 @@ func New(cfg Config) (*Service, error) {
 	if s.abFW == nil && !s.mobile() && !s.server && appblock.Supported() {
 		s.abFW = appblock.System(appblock.FlavorOfficial)
 	}
+	s.settlePrevious()
 	return s, nil
 }
 
