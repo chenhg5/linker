@@ -837,6 +837,7 @@
 "req.viaDirect" = "Direct";
 "req.viewApps" = "By app";
 "req.viewList" = "Connections";
+"req.why" = "Why this line?";
 "rules.add" = "Add to top";
 "rules.addBtn" = "Add rule";
 "rules.addCond" = "Add condition";
@@ -887,8 +888,10 @@
 "rules.srcHint.list" = "A rule list from the Sites page";
 "rules.srcHint.site" = "Shown on the Sites page";
 "rules.subtitle" = "Checked top to bottom; the first match wins. Drag to reorder, test where a request goes.";
+"rules.test.addFor" = "Add a rule for {site}";
 "rules.test.app" = "App (optional)";
 "rules.test.clear" = "Clear test";
+"rules.test.editHit" = "Edit this rule";
 "rules.test.hit" = "Matches rule #{n}";
 "rules.test.host" = "Website or IP to test";
 "rules.test.mode" = "{mode} mode: rules are not used";

@@ -932,6 +932,9 @@ const en = {
   "mod.showRules": "Show the rules of {name}",
   "rules.test.mode": "{mode} mode: rules are not used",
   "rules.test.uncertain": "Could match earlier (not checked offline):",
+  "req.why": "Why this line?",
+  "rules.test.addFor": "Add a rule for {site}",
+  "rules.test.editHit": "Edit this rule",
   "rules.test.clear": "Clear test",
 
   "sub.title": "Subscriptions",
@@ -3393,6 +3396,9 @@ const zh: Record<Key, string> = {
   "mod.showRules": "展开「{name}」的规则",
   "rules.test.mode": "{mode} 模式：不使用规则",
   "rules.test.uncertain": "可能更早命中（无法离线判断）：",
+  "req.why": "为什么走这条？",
+  "rules.test.addFor": "给 {site} 加条规则",
+  "rules.test.editHit": "改这条规则",
   "rules.test.clear": "清除测试",
 
   "sub.title": "订阅",
@@ -5852,6 +5858,9 @@ const zhTW: Record<Key, string> = {
   "mod.showRules": "展開「{name}」的規則",
   "rules.test.mode": "{mode} 模式：不使用規則",
   "rules.test.uncertain": "可能更早命中（無法離線判斷）：",
+  "req.why": "為什麼走這條？",
+  "rules.test.addFor": "為 {site} 新增規則",
+  "rules.test.editHit": "修改這條規則",
   "rules.test.clear": "清除測試",
 
   "sub.title": "訂閱",
@@ -8311,6 +8320,9 @@ const ru: Record<Key, string> = {
   "mod.showRules": "Показать правила {name}",
   "rules.test.mode": "Режим {mode}: правила не используются",
   "rules.test.uncertain": "Может сработать раньше (офлайн не проверить):",
+  "req.why": "Почему этот сервер?",
+  "rules.test.addFor": "Добавить правило для {site}",
+  "rules.test.editHit": "Изменить это правило",
   "rules.test.clear": "Сбросить проверку",
 
   "sub.title": "Подписки",
@@ -10771,6 +10783,9 @@ const fa: Record<Key, string> = {
   "mod.showRules": "نمایش قانون‌های {name}",
   "rules.test.mode": "حالت {mode}: قانون‌ها استفاده نمی‌شوند",
   "rules.test.uncertain": "شاید زودتر مطابقت پیدا کند (آفلاین قابل بررسی نیست):",
+  "req.why": "چرا این سرور؟",
+  "rules.test.addFor": "افزودن قانون برای {site}",
+  "rules.test.editHit": "ویرایش این قانون",
   "rules.test.clear": "پاک کردن آزمایش",
 
   "sub.title": "اشتراک‌ها",

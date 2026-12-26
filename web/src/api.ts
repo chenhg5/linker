@@ -1471,8 +1471,8 @@ export const api = {
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
   routeCheck: () => call<RouteCheck>("GET", "/v1/route/check"),
   checkRoutes: (sites?: string[]) => call<RouteCheck>("POST", "/v1/route/check", { sites }),
-  explain: (host: string, process?: string, port?: number) =>
-    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
+  explain: (host: string, process?: string, port?: number, ips?: string[]) =>
+    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined, ips }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
   // subscriptionURL is one subscription's real address (it holds its access
   // token): fetched only when asked, never kept in page state.

@@ -4902,6 +4902,50 @@ async function interactions(browser, base, api, shots) {
       await row.waitFor({ state: "detached" });
     });
 
+    await step(page, problems, shots, "Requests: why this line, then a rule for the site, tested again", async () => {
+      const host = "www.why-smoke.example";
+      const line = "DOMAIN-SUFFIX,why-smoke.example,DIRECT";
+      const start = new Date(Date.now() - 60000).toISOString();
+      const row = { id: "why1", host, dest_ip: "192.0.2.80", dest_port: "443", network: "tcp", app: "curl", process: "/usr/bin/curl", chain: ["Main", "Tokyo 01"], rule: "final", via: "proxy", upload: 1, download: 2, active: false, start, end: start };
+      const fixture = (route) => route.fulfill({ json: { requests: [row], total: 1 } });
+      let asked;
+      const watch = (req) => { if (req.url().endsWith("/v1/route/explain")) asked = req.postDataJSON(); };
+      await page.route(/\/v1\/requests(\?|$)/, fixture);
+      page.on("request", watch);
+      try {
+        await go("requests");
+        await page.locator("main [data-request=why1]").locator("button").first().click();
+        await page.locator("[data-why]").click();
+        // The Rules page has the request filled in and tested.
+        const add = page.locator("[data-test-add]");
+        await add.waitFor();
+        if ((await page.getByLabel("Website or IP to test", { exact: true }).inputValue()) !== host) throw new Error("the request's site is not filled in");
+        if (asked?.host !== host || asked.process !== "curl" || asked.port !== 443 || asked.ips?.[0] !== "192.0.2.80") throw new Error(`asked ${JSON.stringify(asked)}`);
+        if (!(await add.innerText()).includes("why-smoke.example")) throw new Error("no rule offered for the site");
+        await page.screenshot({ path: path.join(shots, "why-this-line.png") });
+        await add.click();
+        const dlg = page.locator("[role=dialog]");
+        await until(async () => (await dlg.locator("input[aria-label=Value]").first().inputValue()) === "why-smoke.example", "the site in the new rule");
+        await dlg.locator("select[aria-label=Policy]").selectOption("DIRECT");
+        await dlg.locator("text=Valid rule").waitFor();
+        await dlg.locator("button", { hasText: "Add rule" }).click();
+        await dlg.waitFor({ state: "detached" });
+        // Tested again by itself: the new rule wins now.
+        await page.locator("main .card", { has: add }).getByText(line, { exact: true }).waitFor();
+        await page.locator("[data-test-edit]").click();
+        await until(async () => (await dlg.locator("input[aria-label=Value]").first().inputValue()) === "why-smoke.example", "the rule that matched in the editor");
+        await page.keyboard.press("Escape");
+        await dlg.waitFor({ state: "detached" });
+        // Opened later, the page starts empty.
+        await go("rules");
+        if (await add.count()) throw new Error("the request is still tested");
+      } finally {
+        await page.unroute(/\/v1\/requests(\?|$)/, fixture);
+        page.off("request", watch);
+        if ((await api("GET", "/v1/rules")).rules.some((r) => r.line === line)) await api("POST", "/v1/rules/remove", { rule: line });
+      }
+    });
+
     await step(page, problems, shots, "share a node and export nodes on the Policies page", async () => {
       await go("policies");
       const row = page.locator("tbody tr").filter({ has: page.locator("td:first-child", { hasText: /^Tokyo 01$/ }) });

@@ -837,6 +837,7 @@
 "req.viaDirect" = "直连";
 "req.viewApps" = "按应用";
 "req.viewList" = "连接";
+"req.why" = "为什么走这条？";
 "rules.add" = "添加到最前";
 "rules.addBtn" = "添加规则";
 "rules.addCond" = "添加条件";
@@ -887,8 +888,10 @@
 "rules.srcHint.list" = "网站页里的规则列表";
 "rules.srcHint.site" = "在网站页可见";
 "rules.subtitle" = "从上往下匹配，第一条命中的生效；拖动调整顺序，测试请求会走哪里。";
+"rules.test.addFor" = "给 {site} 加条规则";
 "rules.test.app" = "App（可选）";
 "rules.test.clear" = "清除测试";
+"rules.test.editHit" = "改这条规则";
 "rules.test.hit" = "命中第 {n} 条";
 "rules.test.host" = "要测试的网站或 IP";
 "rules.test.mode" = "{mode} 模式：不使用规则";
