@@ -430,6 +430,7 @@ type Service struct {
 	autoBackupTimes func() (delay, tick time.Duration)
 	alerts          alertWatch
 	hrec            helperRecovery // reconnecting after the Linker Helper restarted
+	cw              coreWatch      // the core watchdog (WatchCore)
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
