@@ -228,7 +228,7 @@ func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
 		t.menu.Clear()
 		t.items = t.items[:0]
 		t.add(t.menu, m.Items)
-		t.menu.Update()
+		t.publish()
 		cost := time.Since(start)
 		if cost > 500*time.Millisecond {
 			log.Printf("tray: rebuilding the menu (%d items) took %v", len(t.items), cost.Round(time.Millisecond))
@@ -251,6 +251,19 @@ func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
 		t.icon.SetTooltip(m.Tooltip)
 		t.tip = m.Tooltip
 	}
+}
+
+// publish shows the rebuilt menu. Linux desktops read the tray's menu over
+// D-Bus, and Wails puts a menu there only when it is set on the tray: Update
+// redraws a GTK menu nobody sees. With Update alone the menu stayed as it was
+// when the tray started, which was empty when the first draw came after that,
+// and a right click did nothing (#506).
+func (t *tray) publish() {
+	if runtime.GOOS == "linux" {
+		t.icon.SetMenu(t.menu)
+		return
+	}
+	t.menu.Update()
 }
 
 // releaseSubmenus lets go of the items of submenus no longer drawn.
