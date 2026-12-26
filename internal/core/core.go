@@ -236,6 +236,14 @@ type URLTestHistory interface {
 	URLTestAlive(tag string) (alive, known bool)
 }
 
+// NetworkResetter is implemented by cores that can start afresh on a new
+// network without a restart: close every connection (whose sockets may
+// be dead after a sleep or on another network), reset the DNS transports
+// and clear the DNS cache.
+type NetworkResetter interface {
+	ResetNetwork() error
+}
+
 // History is implemented by cores that remember recently closed connections.
 type History interface {
 	// ClosedConnections returns connections closed after cursor since,

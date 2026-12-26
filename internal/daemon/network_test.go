@@ -307,3 +307,80 @@ func TestNetWatchStep(t *testing.T) {
 		t.Fatal("no read after waking up on the same addresses")
 	}
 }
+
+// resetCore is a liveCore that counts network resets.
+type resetCore struct {
+	liveCore
+	resets int
+}
+
+func (c *resetCore) ResetNetwork() error { c.resets++; return nil }
+
+// TestNetworkMoveResetsTheCore: moving to another network (another Wi-Fi
+// on the same interface included) has the core end open connections,
+// whose sockets belong to the old network; new local addresses alone (an
+// IPv6 privacy address rotating) do not, nor does a stopped core.
+func TestNetworkMoveResetsTheCore(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "profile.yaml"), []byte(policyProfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &resetCore{}
+	s, err := New(Config{Home: home, Core: c, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.setNetwork(cafeNet)
+	if c.resets != 0 {
+		t.Fatalf("the first look at the network reset the core %d times", c.resets)
+	}
+	if _, err := s.Start(api.StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	rotated := cafeNet
+	rotated.Addrs = []netip.Prefix{netip.MustParsePrefix("2001:db8::99/64")}
+	s.setNetwork(rotated)
+	if c.resets != 0 {
+		t.Fatalf("a new address alone reset the core %d times", c.resets)
+	}
+	otherWiFi := cafeNet
+	otherWiFi.Gateway, otherWiFi.RouterMAC = netip.MustParseAddr("172.16.9.1"), "00:11:22:33:44:99"
+	s.setNetwork(otherWiFi)
+	if c.resets != 1 {
+		t.Fatalf("another Wi-Fi on the same interface: %d resets, want 1", c.resets)
+	}
+	if !strings.Contains(eventTexts(s), "the network changed; open connections restarted") {
+		t.Errorf("events: %s", eventTexts(s))
+	}
+	if _, err := s.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	s.setNetwork(cafeNet)
+	if c.resets != 1 {
+		t.Fatalf("a stopped core was reset")
+	}
+}
+
+func eventTexts(s *Service) string {
+	var b strings.Builder
+	for _, e := range s.Events(0).Events {
+		b.WriteString(e.Text + "\n")
+	}
+	return b.String()
+}
+
+// TestNetWatchStepNotesWaking: the step after a sleep says so, once.
+func TestNetWatchStepNotesWaking(t *testing.T) {
+	t0 := time.Now()
+	w := netWatch{last: "a", full: t0, wall: t0.Round(0)}
+	if w.step("a", t0.Add(5*time.Second)); w.woke {
+		t.Fatal("woke without a sleep")
+	}
+	w.wall = w.wall.Add(-2 * time.Hour)
+	if w.step("a", t0.Add(10*time.Second)); !w.woke {
+		t.Fatal("waking not noted")
+	}
+	if w.step("a", t0.Add(15*time.Second)); w.woke {
+		t.Fatal("waking noted twice")
+	}
+}

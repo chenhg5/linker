@@ -539,3 +539,21 @@ func (c *Core) Test(ctx context.Context, names []string, url string, timeout tim
 	c.recordSpeedTest(ctx, b, out)
 	return out, nil
 }
+
+// ResetNetwork implements core.NetworkResetter: what sing-box does when the
+// default interface changes (close every connection, tell the outbounds,
+// reset the DNS transports and HTTP clients), and it clears the DNS cache,
+// which sing-box keeps across such a change.
+func (c *Core) ResetNetwork() error {
+	c.mu.Lock()
+	b, ctx := c.box, c.ctx
+	c.mu.Unlock()
+	if b == nil {
+		return core.ErrNotRunning
+	}
+	b.Network().ResetNetwork(ctx)
+	if r := service.FromContext[adapter.DNSRouter](ctx); r != nil {
+		r.ClearCache()
+	}
+	return nil
+}
