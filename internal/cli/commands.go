@@ -2202,6 +2202,9 @@ func init() {
 					if err := dec.Decode(&o); err != nil {
 						return nil, &api.Error{Code: api.CodeBadRequest, Message: "override file: " + err.Error(), Suggestion: "give one override: name, scope, nodes, groups, rules"}
 					}
+					if keys := profile.UnknownKeys(o); len(keys) > 0 {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "override file: unknown keys " + strings.Join(keys, ", "), Suggestion: "give one override: name, scope, nodes, groups, rules"}
+					}
 				}
 				if n := e.Str("name"); n != "" {
 					o.Name = n
