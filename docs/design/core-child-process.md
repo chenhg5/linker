@@ -68,8 +68,8 @@ Device identity (`bindDeviceIdentity`, MAC lookup) and process names already run
     - reports crashes as `core` events, with the exit status and the first `panic:` line.
   - `cmd/linker-app`: `--core-child <socket>` dispatched first in `main`.
   - `LINKER_CORE_PROCESS=1` turns the core process on. Off by default, so both ways can be measured.
+- **Fallback:** if the child does not answer within 10 s, it is killed so it can't take the socket later, and the core runs inside the app instead. The same happens after 5 crashes in 10 minutes. The in-process core is served on the same socket, so the client and everything above it don't change.
 - **Not yet:**
-  - the fallback to the in-process core after giving up;
   - `URLTestAlive` and `CheckRules` endpoints;
   - a named pipe on Windows (AF_UNIX sockets, Windows 10 1803 and later, are used for now);
   - `PR_SET_PDEATHSIG`;
@@ -89,8 +89,20 @@ Device identity (`bindDeviceIdentity`, MAC lookup) and process names already run
 | `Start` to the port answering, first start | 3–4 ms | 26 ms (includes starting the child) |
 | Private memory (RssAnon) | 6.0–7.3 MB | 5.0 MB app + 6.9 MB core = 11.9 MB |
 | Crash to the port answering again | the app is gone | 50–60 ms (under `-race`) |
+| `Connections()` with 2,000 open connections | 1.4–2.5 ms | 12 ms; 9.6 ms of it the app's CPU (mostly JSON decoding) |
 
-So the cost is about +22 ms on the first start and about +5 MB private memory, below the +6 to 10 MB estimated. The rest still needs measuring: a large profile, 2,000 connections with the Connections page open, and the real app on macOS and Windows.
+So the cost is:
+- about +22 ms on the first start;
+- about +5 MB private memory, below the +6 to 10 MB estimated;
+- with the Connections page open on 2,000 connections, under 1% of a CPU core at its 1–2 s polling.
+
+If that matters, a diff endpoint (connections changed since a cursor) would cut it. A large profile and the real app on macOS and Windows still need measuring.
+
+## Platform checks (from review)
+
+- **macOS Dock and Activity Monitor:** the child is the app's own binary. The release build links AppKit (Wails' cgo variant), but the child returns from `main` before any `NSApplication` exists. Linking a framework connects nothing to the window server, so the child should get no Dock icon and should not show among Activity Monitor's apps. **Needs a check on a Mac.** If it does show, the child can instead be the bundled CLI (`Contents/Resources/linker`, no AppKit). The catch: the macOS application firewall identifies programs by code signature, so a different binary could prompt again for allow-LAN users.
+- **Windows firewall:** rules follow the program path. The child is the same `.exe`, so a rule the user already allowed for Linker covers it, and loopback-only listening never prompts. **Needs a check on Windows with allow-LAN on.**
+- **Windows elevation:** `CreateProcess` gives the child the caller's token. An elevated Linker (enhanced mode) gets an elevated child, and an ordinary one an ordinary child.
 
 ## Plan
 

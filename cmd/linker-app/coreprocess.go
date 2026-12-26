@@ -32,6 +32,8 @@ func localCore(exe, home string) core.Core {
 		sock = filepath.Join(os.TempDir(), fmt.Sprintf("linker-core-%d.sock", os.Getuid()))
 	}
 	c := child.New(func(sock string) *exec.Cmd { return exec.Command(exe, coreChildArg, sock) }, sock)
+	// A child that cannot start, or keeps crashing: the core runs here.
+	c.FallBackTo(func() core.Core { return singbox.New() })
 	coreProcess = c
 	return c
 }
