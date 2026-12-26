@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -284,8 +285,10 @@ func compare(bf *baselineFile, r *results, tol float64) (string, error) {
 			worse = append(worse, k+": not measured")
 			continue
 		}
-		v, mark := median(now.Samples[k]), ""
-		if v-was > floor && v-was > tol*math.Abs(was) {
+		// Another job on the same host slows some rounds; a real change
+		// shows in all of them. So the best round decides.
+		v, best, mark := median(now.Samples[k]), slices.Min(now.Samples[k]), ""
+		if best-was > floor && best-was > tol*math.Abs(was) {
 			mark = " **worse**"
 			worse = append(worse, fmt.Sprintf("%s: %s -> %s", k, fmtNum(was), fmtNum(v)))
 		}

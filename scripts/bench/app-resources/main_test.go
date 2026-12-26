@@ -102,6 +102,13 @@ func TestCompare(t *testing.T) {
 			t.Errorf("%s: want %s, got %v", c.name, c.bad, err)
 		}
 	}
+	// One busy round is the machine's; all of them are the app's.
+	for bad, cpu := range map[string][]float64{"": {4.5, 30, 25}, "home_cpu_pct": {8, 30, 25}} {
+		_, err := compare(bf, run("linux/amd64", "A", map[string][]float64{"home_mem_mb": {300}, "home_cpu_pct": cpu, "open_growth_mb": {0}}), 0.2)
+		if (err != nil) != (bad != "") {
+			t.Errorf("rounds %v: %v", cpu, err)
+		}
+	}
 	if _, err := compare(bf, run("linux/amd64", "A", map[string][]float64{}), 0.2); err == nil {
 		t.Error("nothing measured passed")
 	}

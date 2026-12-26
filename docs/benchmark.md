@@ -281,7 +281,7 @@ Each round starts the app afresh, twice:
 
 ## Weekly check
 
-[.github/workflows/app-resources.yml](../.github/workflows/app-resources.yml) runs it every Tuesday on Linux (the AppImage), macOS and Windows, and on pull requests that change it. The job fails when memory or CPU in any state is more than 20% worse than in [scripts/bench/app-resources/baseline.json](../scripts/bench/app-resources/baseline.json) and also worse by more than a floor (15 MB; 2% of a CPU idle, 8% with traffic), when the long run grew by over 40 MB more than the baseline's, or when something did not work.
+[.github/workflows/app-resources.yml](../.github/workflows/app-resources.yml) runs it every Tuesday on Linux (the AppImage), macOS and Windows, and on pull requests that change it. The job fails when memory or CPU in any state is more than 20% worse than in [scripts/bench/app-resources/baseline.json](../scripts/bench/app-resources/baseline.json) and also worse by more than a floor (15 MB; 2% of a CPU idle, 8% with traffic), when the long run grew by over 40 MB more than the baseline's, or when something did not work. A state fails only when even its best round is that much worse than the baseline's median: other jobs on the same host slow single rounds, a real change shows in all of them.
 
 As above, there is one baseline per kind of machine (system, CPU model and number of CPUs). On a kind without one, only memory is checked, against the highest baseline of the same system, as memory hardly depends on the CPU. To add or replace a baseline, download a run's `results.json` and commit what this writes:
 
