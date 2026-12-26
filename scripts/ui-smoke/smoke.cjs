@@ -2077,6 +2077,92 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Requests: with 1000 rows and 30 new ones at every poll only the rows in view are drawn; scrolled down the list stays put; the last row is in reach", async () => {
+      const own = await newPage(browser, base, "light", 1100, () => "requests busy");
+      try {
+        const pg = own.page;
+        let newest = 1000;
+        await pg.route("**/v1/requests?*", (route) => {
+          const rows = Array.from({ length: 1000 }, (_, i) => newest - i).map((n) => ({
+            id: `r${n}`, host: `h${n}.example`, chain: ["Proxy", "jp-1"], rule: "final", via: "proxy", upload: 100, download: 1000,
+            active: false, start: new Date(1.7e12 + n * 50).toISOString(), end: new Date(1.7e12 + n * 50 + 20).toISOString(),
+          }));
+          newest += 30;
+          return route.fulfill({ json: { requests: rows, total: rows.length } });
+        });
+        await pg.goto(`${base}/#requests`);
+        await pg.reload();
+        await pg.locator("main [data-request]").first().waitFor({ timeout: 10000 });
+        const drawn = () => pg.evaluate(() => document.querySelectorAll("main [data-request]").length);
+        const top = () => pg.evaluate(() => {
+          const list = document.querySelector("main [role=list]");
+          const box = list.parentElement.getBoundingClientRect();
+          const r = [...document.querySelectorAll("main [data-request]")].find((x) => x.getBoundingClientRect().bottom > box.top + 1);
+          return r && { id: r.dataset.request, y: Math.round(r.getBoundingClientRect().top - box.top), tall: r.offsetHeight };
+        });
+        // The rows a poll puts into the page (all of them move down).
+        const made = await pg.evaluate(async () => {
+          let n = 0;
+          const o = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((x) => (n += x.dataset?.request ? 1 : 0))));
+          o.observe(document.querySelector("main [role=list]"), { childList: true, subtree: true });
+          await new Promise((r) => setTimeout(r, 6200));
+          o.disconnect();
+          return n;
+        });
+        console.log(`   rows drawn: ${await drawn()}, made in about 4 polls: ${made}`);
+        if ((await drawn()) > 80 || made > 4 * 45) throw new Error(`${await drawn()} rows drawn, ${made} made in 6 s`);
+        await pg.evaluate(() => (document.querySelector("main [role=list]").parentElement.scrollTop = 15010));
+        await sleep(200);
+        const before = await top();
+        const polled = newest;
+        await until(async () => newest >= polled + 60, "two more polls");
+        await sleep(300);
+        const after = await top();
+        if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error(`the list moved: ${JSON.stringify(before)} to ${JSON.stringify(after)}`);
+        await pg.locator("main [data-testid=req-pause]").click();
+        await pg.evaluate(() => (document.querySelector("main [role=list]").parentElement.scrollTop = 1e9));
+        const oldest = `r${newest - 30 - 999}`;
+        await until(async () => pg.evaluate((id) => {
+          const r = document.querySelector(`main [data-request=${id}]`), box = document.querySelector("main [role=list]").parentElement.getBoundingClientRect();
+          return !!r && r.getBoundingClientRect().bottom <= box.bottom + 1 && r.getBoundingClientRect().top >= box.top;
+        }, oldest), `the last row ${oldest} in view`);
+        await pg.evaluate(() => (document.querySelector("main [role=list]").parentElement.scrollTop = 0));
+        await until(async () => (await top())?.y >= 0, "back at the top");
+        await pg.screenshot({ path: path.join(shots, "requests-busy.png") });
+        // The keyboard: Tab goes on past the rows first drawn, and a focused
+        // row stays put and focused while new requests come in.
+        await pg.locator("main [data-request] button").first().focus();
+        // Each key waits for the page to draw: keys a millisecond apart, which
+        // nobody types, run ahead of the rows and out of the list.
+        for (let i = 0; i < 120; i++) {
+          await pg.keyboard.press("Tab");
+          const inside = await pg.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(!!document.activeElement?.closest("[data-request]"))))));
+          if (!inside) throw new Error(`Tab ${i + 1} left the list`);
+        }
+        const focused = () => pg.evaluate(() => {
+          const r = document.activeElement?.closest("[data-request]");
+          if (!r) return undefined;
+          const box = document.querySelector("main [role=list]").parentElement.getBoundingClientRect(), at = r.getBoundingClientRect();
+          return { id: r.dataset.request, y: Math.round(at.top - box.top), seen: at.top >= box.top - 1 && at.bottom <= box.bottom + 1 };
+        });
+        const deep = await focused();
+        if (!deep?.seen || Number(deep.id.slice(1)) > newest - 30 - 50) throw new Error(`after 120 Tabs: ${JSON.stringify(deep)}`);
+        await pg.evaluate(() => (document.querySelector("main [role=list]").parentElement.scrollTop = 0));
+        await sleep(200);
+        await pg.locator("main [data-testid=req-pause]").focus();
+        await pg.locator("main [data-request] button").nth(2).focus();
+        await pg.keyboard.press("Tab");
+        const held = await focused();
+        await pg.evaluate(() => document.querySelector("main [data-testid=req-pause]").click()); // resume
+        const from = newest;
+        await until(async () => newest >= from + 90, "three more polls");
+        await sleep(300);
+        if (!held || JSON.stringify(held) !== JSON.stringify(await focused())) throw new Error(`the focused row moved: ${JSON.stringify(held)} to ${JSON.stringify(await focused())}`);
+      } finally {
+        await own.ctx.close();
+      }
+    });
+
     await step(page, problems, shots, "Backups: scheduled backups switch, interval, keep, back up now; listed as Scheduled", async () => {
       await go("backups");
       const card = page.locator("main [data-autobackup]");

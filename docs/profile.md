@@ -859,6 +859,21 @@ proxies:
   - {name: Tokyo, type: trojan, server: jp.example.com, port: 443, missing_credentials: true, missing_fields: [password]}
 ```
 
+### A profile from a newer Linker
+
+Linker keeps the keys it does not know when it saves the profile, at every
+level: top-level settings, DNS, nodes and their TLS, subscriptions, groups,
+rule sets, listeners, network policies and overrides. So a profile that a newer
+Linker wrote keeps that version's settings when an older one saves it, e.g.
+two computers sharing one profile, a backup restored into an older version,
+or going back a version. The older Linker doesn't use those settings, and
+something you edit there through the app (a node, a group) is saved without
+them. Linker versions before this change kept only unknown top-level keys.
+
+Input that must be exact still refuses a key Linker doesn't know: an override
+(`linker override set --file`, `POST /v1/overrides/set` with `yaml`) and a
+Linker module.
+
 ## Import Surge configurations
 
 `linker profile import-surge --file profile.conf --dry-run` previews a Surge
