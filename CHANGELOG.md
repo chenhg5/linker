@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.7.22
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.22_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.22/Linker_v0.7.22_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.22_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.22/Linker_v0.7.22_macos.dmg)
+- **Android:** [`Linker_v0.7.22_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.22/Linker_v0.7.22_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.22_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.22_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.22_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.22_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.22_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.22_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.22_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes AnyTLS lines that pin their server's certificate, and shows long line names in full.
+
+- **AnyTLS lines with a certificate fingerprint:** lines whose subscription pins the server's own certificate (mihomo's `fingerprint`, often with a cover name such as `addons.mozilla.org`) failed with "TLS handshake failed" on every device, while Clash Meta connected. Linker now checks the certificate against that fingerprint, as mihomo does; a wrong fingerprint is still refused. Update the subscription after updating Linker. For now this covers AnyTLS lines; on a Mac or Linux in **Enhanced mode** it needs the updated **Linker Helper**: choose **Update now** when Linker says **The Linker Helper is from an older version**.
+- **Long line names:** the **Lines** page and policy group pages show line names in full. **Fastest lines** and the line card on **Home** shorten a long name in the middle, so its start and end both stay visible. This applies on desktop, Android, iPhone and iPad.
+- **iPhone and iPad:** the **Automatic (fastest)** group page wraps better, and the reason for a switch reads "was fastest in a speed test".
+- **Android:** WireGuard and AmneziaWG lines use far less memory: about 1.5 MB per idle line instead of 17.6 MB. Checking a profile with AmneziaWG lines no longer leaks memory.
+- **Web page:** when Linker's web page stops listening on an address (the network changed), browsers still connected to that address are disconnected too, instead of going on being served there.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.22_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.22/Linker_v0.7.22_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.22_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.22/Linker_v0.7.22_macos.dmg)
+- **安卓：** [`Linker_v0.7.22_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.22/Linker_v0.7.22_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.22_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.22_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.22_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.22_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.22_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.22_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.22_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了固定服务器证书的 AnyTLS 线路，并完整显示长线路名。
+
+- **带证书指纹的 AnyTLS 线路：** 订阅里用 mihomo 的 `fingerprint` 固定服务器自有证书的线路（常配一个伪装域名，如 `addons.mozilla.org`），以前在所有设备上都报「TLS 握手失败」，而 Clash Meta 能连上。现在 Linker 和 mihomo 一样按这个指纹核对证书；指纹不对照样拒绝。更新 Linker 后请更新一次订阅。目前只支持 AnyTLS 线路；Mac 或 Linux 上用**增强模式**时需要更新 **Linker Helper**：Linker 提示 **Linker Helper 是旧版本** 时选 **立即更新**。
+- **长线路名：** **线路**页和策略组页面完整显示线路名。**最快的线路**和**首页**的线路卡片把过长的名字从中间省略，开头和结尾都看得到。桌面、安卓、iPhone 和 iPad 都一样。
+- **iPhone 和 iPad：** **自动（选最快的）** 组页面换行更合理，切换原因显示为「在测速中最快」。
+- **安卓：** WireGuard 和 AmneziaWG 线路占用的内存大幅减少：每条空闲线路约 1.5 MB，原来是 17.6 MB。检查含 AmneziaWG 线路的配置不再泄漏内存。
+- **网页版：** Linker 的网页不再监听某个地址时（网络变了），仍连在那个地址上的浏览器也会断开，而不是继续在旧地址上提供服务。
+
 ## v0.7.21
 
 **Downloads.**
