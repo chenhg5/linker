@@ -240,6 +240,9 @@ func run() error {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		OnShutdown: func() {
+			// A quit from here on is on purpose, even if the cleanup
+			// below crashes or hangs.
+			appGuard.Disarm()
 			// Quitting must end: a Linker stuck here would keep the ports
 			// (and, until now, let a second Linker start beside it).
 			time.AfterFunc(quitDeadline, func() {
@@ -343,6 +346,9 @@ func run() error {
 	registerLinkScheme()
 
 	quitForUpdate = func() {
+		// The update (or restart) replaces this Linker once it has ended:
+		// the guardian must not start the old one again meanwhile.
+		appGuard.Disarm()
 		time.Sleep(300 * time.Millisecond) // let the API answer first
 		app.Quit()
 	}
