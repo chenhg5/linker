@@ -3291,9 +3291,11 @@ async function interactions(browser, base, api, shots) {
         await go("locations");
         const added = page.locator('main [data-line="Smoke added"] [data-override-mark]');
         await added.waitFor();
-        if ((await added.innerText()).trim() !== "Added by override Smoke marks") throw new Error(`added tag: ${await added.innerText()}`);
+        // textContent: a section off screen is not rendered
+        // (content-visibility) and has no innerText.
+        if ((await added.textContent()).trim() !== "Added by override Smoke marks") throw new Error(`added tag: ${await added.textContent()}`);
         const changed = page.locator('main [data-line*="Mark HK 1"] [data-override-mark]');
-        if ((await changed.innerText()).trim() !== "Changed by override Smoke marks") throw new Error(`changed tag: ${await changed.innerText()}`);
+        if ((await changed.textContent()).trim() !== "Changed by override Smoke marks") throw new Error(`changed tag: ${await changed.textContent()}`);
         if ((await changed.getAttribute("title")) !== "Override Smoke marks changes: via") throw new Error(`changed title: ${await changed.getAttribute("title")}`);
         if (await page.locator('main [data-line*="Mark JP 1"] [data-override-mark]').count()) throw new Error("a line no override touched is tagged");
         const before = (await api("GET", "/v1/groups")).find?.((g) => g.name === "Proxy")?.selected;
@@ -3443,6 +3445,33 @@ async function interactions(browser, base, api, shots) {
         if ((await api("GET", "/v1/overrides")).overrides.some((o) => o.name === longOvr)) await api("POST", "/v1/overrides/remove", { name: longOvr });
         if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === longSub)) await api("POST", "/v1/subscriptions/remove", { names: [longSub] });
         srv.close();
+      }
+    });
+
+    // The desktop app (Wails) holds back what it sends to the window until
+    // the page says it listens: without that, the tray menu, notifications
+    // and linker:// links raise an open window but never change its page.
+    await step(page, problems, shots, "Desktop app: the page says it listens, once, and then opens the page it is asked for", async () => {
+      for (const kind of ["webkit", "webview2"]) {
+        const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+        try {
+          await ctx.addInitScript((k) => {
+            window.told = [];
+            const postMessage = (m) => {
+              window.told.push(m);
+              window.dispatchEvent(new CustomEvent("linker-go", { detail: "rules" })); // what the app was holding back
+            };
+            if (k === "webkit") window.webkit = { messageHandlers: { external: { postMessage } } };
+            else (window.chrome ??= {}).webview = { postMessage };
+          }, kind);
+          const pg = await ctx.newPage();
+          await pg.goto(`${base}/#home`);
+          await pg.waitForFunction(() => location.hash === "#rules", null, { timeout: 10000 });
+          const told = await pg.evaluate(() => window.told);
+          if (told.join() !== "wails:runtime:ready") throw new Error(`${kind}: told the app ${JSON.stringify(told)}`);
+        } finally {
+          await ctx.close();
+        }
       }
     });
 
