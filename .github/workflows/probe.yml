@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [as-is, fetch-only]
+        variant: [visible-rows, as-is]
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -18,16 +18,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Fetch the list, but keep showing the first one
-        if: matrix.variant == 'fetch-only'
+      - name: Take the changed page
+        if: matrix.variant == 'visible-rows'
         run: |
-          python3 - <<'PY'
-          p='web/src/pages/Requests.tsx'; s=open(p).read()
-          a='const { data, error, reload } = usePoll(recent, 1500, paused);'
-          assert s.count(a)==1
-          s=s.replace(a,'const { data: fresh, error, reload } = usePoll(recent, 1500, paused);\n  const first = useRef<typeof fresh>(undefined);\n  if (!first.current) first.current = fresh;\n  const data = first.current;')
-          open(p,'w').write(s)
-          PY
+          cp scripts/probe-Requests.tsx web/src/pages/Requests.tsx
           cd web && npm ci && npm run build
       - run: make preview-app
       - name: Measure
