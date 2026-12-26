@@ -183,6 +183,10 @@ type Options struct {
 	// wildcard socket cannot ask only other devices for a password, and
 	// a wildcard and a loopback socket on one port collide on Linux).
 	LANAddrs []netip.Addr
+	// SelfUID is the Android app's own uid (the core runs in its
+	// process): with per-app VPN in include mode, Linker's own traffic
+	// still goes through its VPN. 0 elsewhere.
+	SelfUID int
 	// LANSources are the on-link prefixes of this computer's networks
 	// (an Ethernet's or Wi-Fi's IPv4 subnet and IPv6 /64s), for a
 	// profile with allow_lan and no LAN password: devices there may use
@@ -1075,6 +1079,42 @@ func policyAction(policy string) obj {
 // VPN's included routes and the excluded addresses its excluded routes.
 // There is no strict_route (the system does the routing) and no local
 // proxy port.
+// OwnerOutsideUser is a marker for the core: a rule with only it as
+// user_id matches a connection on the TUN whose app is unknown or belongs
+// to another Android user (a work profile, Private Space), which the core
+// works out itself (core/singbox). No app has this uid.
+const OwnerOutsideUser = -1
+
+// androidOwnerRules make the TUN take only the apps the per-app setting
+// puts in the VPN. Every connection's app is known (find_process: the
+// VpnService asks the system), so the core checks it: an app left out
+// (exclude), or not listed (include; Linker itself always goes through),
+// and an app of another Android user or that the system cannot name, is
+// refused. DNS is answered before this (hijack-dns), so name lookups are
+// unaffected.
+func (c *compiler) androidOwnerRules() []any {
+	if !c.android() {
+		return nil
+	}
+	var rules []any
+	if a := c.r.Android; a != nil && len(a.Apps) > 0 {
+		apps := append([]string(nil), a.Apps...)
+		switch a.PerApp {
+		case profile.PerAppExclude:
+			rules = append(rules, obj{"inbound": TagTUNIn, "package_name": apps, "action": "reject"})
+		case profile.PerAppInclude:
+			if c.opt.SelfUID > 0 {
+				rules = append(rules, obj{"type": "logical", "mode": "and", "rules": []any{
+					obj{"inbound": TagTUNIn},
+					obj{"package_name": apps, "invert": true},
+					obj{"user_id": []int{c.opt.SelfUID}, "invert": true},
+				}, "action": "reject"})
+			}
+		}
+	}
+	return append(rules, obj{"inbound": TagTUNIn, "user_id": []int{OwnerOutsideUser}, "action": "reject"})
+}
+
 func (c *compiler) mobileInbounds() []any {
 	addrs := []string{TUNIPv4Address + "/30", TUNIPv6Address + "/126"}
 	if c.opt.TUNIPv4Only {
@@ -1145,6 +1185,7 @@ func (c *compiler) route() (obj, error) {
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
+	rules = append(rules, c.androidOwnerRules()...)
 	rules = append(rules, c.lanGatewayRules()...)
 	if r.GatewayOn() && len(r.Gateway.ExcludeMAC) > 0 {
 		// Devices left alone connect directly, whatever the rules say.
