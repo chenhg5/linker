@@ -40,7 +40,7 @@ func (f *recordFW) last() (killswitch.Plan, int, int) {
 
 func serveKillSwitch(t *testing.T, dir string, fw killswitch.Firewall) (*remote.Client, *fakeCore) {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "h.sock")
+	sock := shortSocket(t)
 	fc := &fakeCore{}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -170,7 +170,7 @@ func TestKillSwitchFailedStartBlocksAgain(t *testing.T) {
 		t.Skip("Unix sockets with peer credentials")
 	}
 	ctx := context.Background()
-	sock := filepath.Join(t.TempDir(), "h.sock")
+	sock := shortSocket(t)
 	fw := &recordFW{}
 	fc := &failingCore{fakeCore: &fakeCore{}, fail: true}
 	sctx, cancel := context.WithCancel(ctx)
@@ -208,4 +208,16 @@ func TestKillSwitchFailedStartBlocksAgain(t *testing.T) {
 	if st, _ := c.KillSwitch(ctx); !st.Armed || !st.Blocking {
 		t.Fatalf("status: %+v", st)
 	}
+}
+
+// shortSocket is a socket path short enough for macOS (104 bytes), which
+// t.TempDir under /var/folders with a long test name is not.
+func shortSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "lk-ks-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return filepath.Join(dir, "s")
 }
