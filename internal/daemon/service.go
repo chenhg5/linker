@@ -366,6 +366,11 @@ type Service struct {
 	netRead  func(context.Context) (netinfo.Snapshot, error)
 	// netChanged carries NetworkChanged to WatchNetwork on phones.
 	netChanged chan struct{}
+	// resetMu guards coreUpAt (when the core last started) and lastReset
+	// (when resetCoreNetwork last ended open connections).
+	resetMu   sync.Mutex
+	coreUpAt  time.Time
+	lastReset time.Time
 	// platform is Config.Platform.
 	platform string
 	netOv    netOverlay

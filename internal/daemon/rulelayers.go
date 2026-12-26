@@ -79,6 +79,9 @@ func (s *Service) startCore(cfg []byte) error {
 		return err
 	}
 	s.coreStarts.Add(1)
+	s.resetMu.Lock()
+	s.coreUpAt = s.now()
+	s.resetMu.Unlock()
 	s.refreshAppBlockPermitLocked() // a new TUN: let blocked apps through it
 	s.runSetFiles = setFiles
 	s.noteGeoSets(s.builtGeo)

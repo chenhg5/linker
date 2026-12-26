@@ -261,9 +261,37 @@ func (s *Service) setNetwork(n netinfo.Snapshot) {
 
 // movedNetwork reports whether b is another network than a: another
 // interface, gateway, router or Wi-Fi network. New local addresses alone
-// (an IPv6 privacy address rotating) are not a move.
+// (an IPv6 privacy address rotating) are not a move. The router's MAC
+// address (from the neighbour table, whose entry can expire and come
+// back) and the Wi-Fi name (empty on macOS without location permission,
+// or mid-roam) can each read empty for a while: an empty side is unknown,
+// not another network.
 func movedNetwork(a, b netinfo.Snapshot) bool {
-	return a.Interface != b.Interface || a.Gateway != b.Gateway || a.RouterMAC != b.RouterMAC || a.SSID != b.SSID
+	known := func(x, y string) bool { return x != "" && y != "" && x != y }
+	return a.Interface != b.Interface || a.Gateway != b.Gateway || known(a.RouterMAC, b.RouterMAC) || known(a.SSID, b.SSID)
+}
+
+// Each reset ends every open connection, so resetCoreNetwork does at most
+// one per resetEvery, and none within resetAfterStart of the core
+// starting: a core that just started has no connections from before.
+const (
+	resetEvery      = 30 * time.Second
+	resetAfterStart = 5 * time.Second
+)
+
+// resetDue reports whether a reset may run now, and if so records it.
+func (s *Service) resetDue() bool {
+	now := s.now()
+	s.resetMu.Lock()
+	defer s.resetMu.Unlock()
+	if !s.coreUpAt.IsZero() && now.Sub(s.coreUpAt) < resetAfterStart {
+		return false
+	}
+	if !s.lastReset.IsZero() && now.Sub(s.lastReset) < resetEvery {
+		return false
+	}
+	s.lastReset = now
+	return true
 }
 
 // resetCoreNetwork has the running core start afresh on the network:
@@ -275,7 +303,7 @@ func movedNetwork(a, b netinfo.Snapshot) bool {
 // interface (another Wi-Fi). Open connections end; apps reconnect.
 func (s *Service) resetCoreNetwork(why string) {
 	r, ok := s.core.(core.NetworkResetter)
-	if !ok || !s.core.Running() {
+	if !ok || !s.core.Running() || !s.resetDue() {
 		return
 	}
 	if err := r.ResetNetwork(); err != nil {

@@ -768,7 +768,7 @@ A policy sets `mode`, `select` or both. What it sets is applied on top of your o
 
 Linker looks at the network every few seconds, and again right after the computer wakes from sleep; `linker network show` shows what it sees and which policy applies, and the event log (`linker event list`) records each switch.
 
-Open connections end when the computer wakes from sleep, and when it moves to another network (another interface, gateway, router or Wi-Fi network). Their sockets usually belong to the network or the time before, and apps would otherwise wait on them until they time out. The DNS cache is cleared too, and apps reconnect at once. A new local address alone, such as an IPv6 privacy address changing, ends nothing. With enhanced mode on macOS and Linux, the Linker Helper's core closes the connections; its DNS cache keeps its answers until they expire. The event log records each restart.
+Open connections end when the computer wakes from sleep, and when it moves to another network (another interface, gateway, router or Wi-Fi network). Their sockets usually belong to the network or the time before, and apps would otherwise wait on them until they time out. The DNS cache is cleared too, and apps reconnect at once. A new local address alone, such as an IPv6 privacy address changing, ends nothing, nor does a router or Wi-Fi name that Linker briefly cannot read (macOS shows Wi-Fi names only with location permission). Connections end at most once every 30 seconds, and not in the first seconds after Linker connects. With enhanced mode on macOS and Linux, the Linker Helper's core closes the connections; its DNS cache keeps its answers until they expire. The event log records each restart.
 
 ## Android: per-app VPN
 
