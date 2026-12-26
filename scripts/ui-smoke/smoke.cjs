@@ -2132,7 +2132,13 @@ async function interactions(browser, base, api, shots) {
         // The keyboard: Tab goes on past the rows first drawn, and a focused
         // row stays put and focused while new requests come in.
         await pg.locator("main [data-request] button").first().focus();
-        for (let i = 0; i < 120; i++) await pg.keyboard.press("Tab");
+        // Each key waits for the page to draw: keys a millisecond apart, which
+        // nobody types, run ahead of the rows and out of the list.
+        for (let i = 0; i < 120; i++) {
+          await pg.keyboard.press("Tab");
+          const inside = await pg.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(!!document.activeElement?.closest("[data-request]"))))));
+          if (!inside) throw new Error(`Tab ${i + 1} left the list`);
+        }
         const focused = () => pg.evaluate(() => {
           const r = document.activeElement?.closest("[data-request]");
           if (!r) return undefined;
