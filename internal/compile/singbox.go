@@ -1093,6 +1093,8 @@ const OwnerOutsideUser = -1
 // refused. DNS is answered before this (hijack-dns), so name lookups are
 // unaffected.
 func (c *compiler) androidOwnerRules() []any {
+	return nil // control run: without the per-connection app check
+
 	if !c.android() {
 		return nil
 	}
