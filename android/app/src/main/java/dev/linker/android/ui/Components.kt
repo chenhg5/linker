@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,8 +86,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -94,6 +97,7 @@ import androidx.compose.ui.unit.sp
 import dev.linker.android.Delay
 import dev.linker.android.Quality
 import dev.linker.android.R
+import dev.linker.android.cutMiddle
 import dev.linker.android.qualityOf
 
 // The desktop's building blocks (web/src/index.css @layer components,
@@ -831,5 +835,28 @@ fun LinkerSheet(
             content()
             action?.let { PrimaryButton(it, onAction, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = actionEnabled, large = true) }
         }
+    }
+}
+
+/**
+ * Text on at most [maxLines] lines that loses its middle, not its end, when
+ * it is longer. (Compose's own middle ellipsis works on one line only.)
+ * Screen readers read all of it.
+ */
+@Composable
+fun MiddleCutText(text: String, style: TextStyle, color: Color, maxLines: Int, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val shown = remember(text, style, maxLines, width, measurer) {
+            cutMiddle(text) { !measurer.measure(it, style, maxLines = maxLines, constraints = Constraints(maxWidth = width)).hasVisualOverflow }
+        }
+        Text(
+            shown,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            modifier = if (shown == text) Modifier else Modifier.semantics { contentDescription = text },
+        )
     }
 }

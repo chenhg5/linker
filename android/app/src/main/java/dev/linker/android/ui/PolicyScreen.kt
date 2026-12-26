@@ -80,11 +80,11 @@ fun LazyListScope.policyGroupItems(status: Status, onOpen: (String) -> Unit) {
                 IconBadge(R.drawable.lc_layers, tint = c.muted, size = 34.dp)
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(g.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(g.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
                         Tag(kindText(g), c.muted)
                     }
                     currentText(g)?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 }
                 Icon(painterResource(R.drawable.lc_chevron_right), contentDescription = null, tint = c.soft, modifier = Modifier.size(18.dp))
@@ -249,8 +249,9 @@ private fun MemberRow(group: Group, member: String, current: Boolean, kind: Stri
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // The whole name, as on the Lines page (V2EX #346).
                     Text(
-                        member, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        member, style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false),
                     )
                     if (current) CurrentTag(stringResource(R.string.lines_current))
