@@ -3446,6 +3446,26 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home, connected: the dot pulses only while the window has the focus", async () => {
+      const own = await newPage(browser, base, "light", 1100, () => "home dot");
+      try {
+        const ring = own.page.locator(".on-ring");
+        await ring.waitFor({ state: "attached", timeout: 10000 });
+        await own.page.evaluate(() => {
+          document.hasFocus = () => false;
+          window.dispatchEvent(new Event("blur"));
+        });
+        await ring.waitFor({ state: "detached", timeout: 2000 });
+        await own.page.evaluate(() => {
+          document.hasFocus = () => true;
+          window.dispatchEvent(new Event("focus"));
+        });
+        await ring.waitFor({ state: "attached", timeout: 2000 });
+      } finally {
+        await own.ctx.close();
+      }
+    });
+
     await step(page, problems, shots, "Page switches: no loader for a quick answer or a page seen before, a skeleton when it is slow, still with reduced motion", async () => {
       const nav = (pg, id) => pg.evaluate((d) => window.dispatchEvent(new CustomEvent("linker-go", { detail: d })), id);
       const slow = (ms) => async (route) => {

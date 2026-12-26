@@ -1,3 +1,4 @@
+import { useWindowActive } from "../windowActive";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlanBar, urgent } from "../components/SubPlan";
 import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Eye, EyeOff, FileCode2, Loader2, Lock, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
@@ -23,6 +24,7 @@ export default function Home() {
   const { status, refresh, traffic, delays, regions } = useApp();
   const { t, lang } = useT();
   const toast = useToast();
+  const windowActive = useWindowActive();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub" | "migration">();
   const [subURL, setSubURL] = useState("");
@@ -214,7 +216,7 @@ export default function Home() {
             <div className="min-w-0 flex-1">
               <h1 className="flex items-center gap-3 text-[22px] font-semibold tracking-tight">
                 <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
-                  {active && <span className="absolute inset-0 animate-ping rounded-full bg-good/40" />}
+                  {active && windowActive && <span className="on-ring absolute inset-0 rounded-full bg-good/40" />}
                   <span className={`relative h-2.5 w-2.5 rounded-full ${active ? "bg-good" : paused ? "bg-warn" : "bg-fg/25"}`} />
                 </span>
                 {paused ? t("home.paused") : on ? t("home.connected") : t("home.notConnected")}

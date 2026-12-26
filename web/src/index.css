@@ -402,6 +402,25 @@ select,
   }
 }
 
+/* The ring around Home's dot while connected. It makes the window repaint
+   all the time, so it runs only while the window has the focus
+   (useWindowActive). */
+@keyframes on-ring {
+  75%, 100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+.on-ring {
+  animation: on-ring 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .on-ring {
+    display: none;
+  }
+}
+
 /* A setting reached from a link on Home (goTo with an anchor): a short
    accent glow that fades, in both themes. */
 @keyframes anchor-flash {
