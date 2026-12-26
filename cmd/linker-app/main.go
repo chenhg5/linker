@@ -65,6 +65,10 @@ const quitDeadline = 12 * time.Second
 var instanceLock *instance.Lock
 
 func main() {
+	// The crash guardian (Windows) is this executable with nothing else.
+	if dispatchGuard(os.Args[1:]) {
+		return
+	}
 	// A downloaded update finishing its own install (it replaces the
 	// Linker that started it, then exits) needs nothing else.
 	if handled, err := dispatchFinishUpdate(os.Args[1:]); handled {
@@ -317,6 +321,8 @@ func run() error {
 		cancel()
 		return fmt.Errorf("daemon: %w", err)
 	}
+	// From here, a Linker that dies without quitting is started again.
+	armGuard()
 	if elevatedTUN && elevation.IsElevated() {
 		// The person asked for enhanced mode before the UAC restart; turn it
 		// on now that the core can create the interface. A failure is shown
