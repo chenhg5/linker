@@ -528,7 +528,7 @@ done
 python3 "$HERE/ui.py" has "gone" && ok "Settings: overrides waiting for a subscription that is gone" || bad "Settings: no row for the gone subscription"
 shot 13-overrides-rows
 if python3 "$HERE/ui.py" tap "All subscriptions" && sleep 2; then
-	python3 "$HERE/ui.py" has "Overrides for all subscriptions" && python3 "$HERE/ui.py" has Mine && ok "Settings: overrides for all subscriptions, listed" || bad "Settings: overrides page"
+	python3 "$HERE/ui.py" has "My changes to all subscriptions" && python3 "$HERE/ui.py" has Mine && ok "Settings: overrides for all subscriptions, listed" || bad "Settings: overrides page"
 	python3 "$HERE/ui.py" has "Read only here. Overrides are edited in Linker on a computer." && ok "overrides: read only" || bad "overrides: no read-only note"
 	shot 13-overrides
 	adb shell cmd uimode night yes; sleep 3
