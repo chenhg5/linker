@@ -78,6 +78,9 @@ const TypeSmart = core.TypeSmart
 // TypeAmneziaWG is a WireGuard line with AmneziaWG settings.
 const TypeAmneziaWG = core.TypeAmneziaWG
 
+// TypeAnyTLS is an AnyTLS line that pins its server's certificate.
+const TypeAnyTLS = core.TypeAnyTLS
+
 // TypeTailscaleDNS queries an external Tailscale client's Quad100 resolver
 // through a verified interface. Only Linker's embedded core implements it.
 const TypeTailscaleDNS = core.TypeTailscaleDNS
@@ -236,6 +239,10 @@ type Options struct {
 	// warning), for a core that does not run them (a Linker Helper built
 	// without them, or too old to know them).
 	NoXHTTP bool
+	// NoCertificatePin compiles AnyTLS lines that pin their server's
+	// certificate as plain AnyTLS lines (with a warning), for a core that
+	// does not know TypeAnyTLS (an older Linker Helper).
+	NoCertificatePin bool
 	// Self are the paths of Linker's own executable (the app or the
 	// daemon, the CLI is the same file). With IPv6 off in enhanced mode
 	// its own connections are not refused: IPv6 off is for the apps, and
@@ -473,6 +480,12 @@ func (c *compiler) run() (*Result, error) {
 			}
 			if c.opt.Platform == PlatformAndroid {
 				unbatchedWireGuard(nc.Endpoint)
+			}
+			if c.opt.NoCertificatePin && len(nc.Outbounds) > 0 && nc.Outbounds[0]["type"] == TypeAnyTLS {
+				o := nc.Outbounds[0]
+				o["type"] = "anytls"
+				delete(o, "certificate_sha256")
+				c.warn("node %q: the Linker Helper does not check certificate fingerprints (update it); until then the line checks the server's certificate as usual, and may not connect", n.Name)
 			}
 		}
 		for _, w := range nc.Warnings {
@@ -1720,6 +1733,16 @@ func NodeConfig(n node.Node) (*NodeObjects, error) {
 		return nil, err
 	}
 	res.Outbounds = append(res.Outbounds, o)
+	if t := n.TLS; t != nil && t.Enabled && t.CertSHA256 != "" {
+		if n.Type == node.TypeAnyTLS && t.Reality == nil {
+			// sing-box 1.14 has no certificate pin: Linker's AnyTLS outbound
+			// checks it (core/singbox/anytls.go).
+			o["type"] = TypeAnyTLS
+			o["certificate_sha256"] = []string{t.CertSHA256}
+		} else {
+			res.Warnings = append(res.Warnings, "its certificate fingerprint is checked on AnyTLS lines only for now; this line checks the server's certificate as usual")
+		}
+	}
 	if st := n.ShadowTLS; st != nil {
 		// ShadowTLS carries the shadowsocks stream: the ss outbound dials
 		// through it, and it connects to the server.

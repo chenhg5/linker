@@ -140,11 +140,14 @@ tls:
   insecure: false
   alpn: [h2, http/1.1]
   fingerprint: chrome        # uTLS: chrome firefox edge safari 360 qq ios android random randomized
+  certificate_sha256: 3f9c...  # pins the server's certificate (64 hex digits, colons allowed)
   reality: {public_key: ..., short_id: ...}
   ech: {enabled: true, config: <base64 ECHConfigList>}   # no config: looked up in DNS
 ```
 
-An unknown fingerprint is replaced by `chrome`, with a warning. Share links carry ECH as `ech=<base64>` (or `ech=1` for a DNS lookup); Clash as `ech-opts: {enable, config}`.
+An unknown fingerprint is replaced by `chrome`, with a warning.
+
+`certificate_sha256` pins the server's certificate: the line accepts the certificate whose SHA-256 this is (`openssl x509 -noout -fingerprint -sha256`), whatever its issuer and names, and no other. This lets a server with its own certificate use a cover `sni` such as `addons.mozilla.org`. In a Clash file it is mihomo's `fingerprint` (the uTLS fingerprint there is `client-fingerprint`); Clash export writes it back, and share links cannot carry it. For now only AnyTLS lines check the pin: a pinned line of another type checks the certificate as usual (against `sni`), with a warning. In enhanced mode on macOS and Linux it needs an updated Linker Helper; until then the line checks the certificate as usual. Share links carry ECH as `ech=<base64>` (or `ech=1` for a DNS lookup); Clash as `ech-opts: {enable, config}`.
 
 **Port hopping** (Hysteria 2 and v1): `ports` lists extra ports or ranges and `hop_interval` how often to switch. Links may write them in the host part (`hysteria2://auth@host:443,20000-30000/?...`) or as `mport=20000-30000`; Clash as `ports: "20000-30000"` and `hop-interval: 30`.
 

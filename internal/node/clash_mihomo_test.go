@@ -59,3 +59,41 @@ proxies:
 		t.Errorf("ss got tls: %+v", got["ss"].TLS)
 	}
 }
+
+// mihomo's fingerprint pins the server's certificate (an AnyTLS subscription with a cover SNI): it
+// is kept in either form tools print it, and written back to Clash; a
+// value that is not a SHA-256 is left out, and client-fingerprint stays
+// the uTLS fingerprint.
+func TestClashCertificateFingerprint(t *testing.T) {
+	const pin = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	colons := "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
+	for _, tc := range []struct{ fingerprint, want string }{
+		{pin, pin},
+		{colons, pin},
+		{strings.ToUpper(pin), pin},
+		{"", ""},
+		{"chrome", ""},
+		{"0123", ""},
+	} {
+		n, err := FromClash(ClashProxy{"name": "A", "type": "anytls", "server": "a.example.com", "port": 443, "password": "pw",
+			"sni": "addons.mozilla.org", "client-fingerprint": "chrome", "fingerprint": tc.fingerprint})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n.TLS.CertSHA256 != tc.want || n.TLS.Fingerprint != "chrome" || n.TLS.SNI != "addons.mozilla.org" {
+			t.Fatalf("fingerprint %q: %+v", tc.fingerprint, *n.TLS)
+		}
+	}
+	n, _ := FromClash(ClashProxy{"name": "A", "type": "anytls", "server": "a.example.com", "port": 443, "password": "pw", "fingerprint": pin})
+	p, err := ToClash(*n)
+	if err != nil || p["fingerprint"] != pin {
+		t.Fatalf("export: %v %v", p, err)
+	}
+	if _, warns, err := ShareURI(*n); err != nil || len(warns) != 1 || !strings.Contains(warns[0], "fingerprint") {
+		t.Fatalf("share link warnings: %v %v", warns, err)
+	}
+	n.TLS.CertSHA256 = "zz"
+	if err := n.Validate(); err == nil {
+		t.Fatal("a pin that is not hex validates")
+	}
+}
