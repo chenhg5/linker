@@ -10,7 +10,7 @@
 //	                                       DNS query; prints dns-ok on a reply
 //
 // -iface binds the socket to that interface (SO_BINDTODEVICE). When the
-// system refuses that, it prints bind-refused and exits 3. Nothing printed
+// system refuses that, it prints "bind-refused: <error>" and exits 3. Nothing printed
 // and exit 1: no answer.
 package main
 
@@ -55,13 +55,18 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "netprobe:", err)
-		if strings.Contains(err.Error(), "bind-refused") {
-			fmt.Println("bind-refused")
+		if e, ok := err.(bindError); ok {
+			fmt.Println("bind-refused:", e.err)
 			os.Exit(3)
 		}
 		os.Exit(1)
 	}
 }
+
+// bindError: the system would not bind the socket to the interface.
+type bindError struct{ err error }
+
+func (e bindError) Error() string { return "bind: " + e.err.Error() }
 
 func tcpGet(addr, iface string) error {
 	d := net.Dialer{Timeout: 6 * time.Second}
@@ -74,7 +79,7 @@ func tcpGet(addr, iface string) error {
 				return err
 			}
 			if serr != nil {
-				return fmt.Errorf("bind-refused: %w", serr)
+				return bindError{serr}
 			}
 			return nil
 		}

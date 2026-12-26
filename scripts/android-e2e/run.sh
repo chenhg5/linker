@@ -124,7 +124,7 @@ probe_app() {
 
 # tun_name: the VPN's interface (tun0).
 tun_name() {
-	adb shell ip -o link 2> /dev/null | grep -o 'tun[0-9]*' | head -n 1
+	adb shell ip -o link 2> /dev/null | grep -oE ': tun[0-9]+[:@]' | head -n 1 | tr -d ' :@'
 }
 
 # vpn_uids NAME: which apps (uids) the system routes into the VPN, for the log.
@@ -697,11 +697,17 @@ vpn_uids exclude
 [ -n "$(fetch_app)" ] && ok "per-app exclude: other apps still go through the VPN" || bad "per-app exclude: other apps lost the VPN"
 # A socket bound to the VPN interface by an app outside the VPN is refused.
 tun=$(tun_name)
-case "$(probe tcp -iface "${tun:-tun0}" 203.0.113.5:18080)" in
-linker-ok) bad "per-app exclude: a socket bound to $tun by an app outside the VPN went through" ;;
-bind-refused) ok "per-app exclude: the system refused to bind a socket to $tun (nothing for Linker to refuse)" ;;
-*) ok "per-app exclude: a socket bound to $tun by an app outside the VPN is refused" ;;
-esac
+if [ -z "$tun" ]; then
+	bad "per-app exclude: no tun interface to bind to"
+else
+	r=$(probe tcp -iface "$tun" 203.0.113.5:18080)
+	case "$r" in
+	linker-ok) bad "per-app exclude: a socket bound to $tun by an app outside the VPN went through" ;;
+	"bind-refused: operation not permitted") ok "per-app exclude: the system refused to bind a socket to $tun (nothing for Linker to refuse)" ;;
+	bind-refused*) bad "per-app exclude: binding to $tun failed ($r)" ;;
+	*) ok "per-app exclude: a socket bound to $tun by an app outside the VPN is refused" ;;
+	esac
+fi
 # Linker's own unconnected UDP (sendto, as DNS and QUIC code does) and DNS
 # still go through: the app check must not refuse them.
 [ "$(probe_app udp 203.0.113.5:18053)" = linker-udp ] && ok "per-app exclude: Linker's unconnected UDP goes through" || bad "per-app exclude: Linker's unconnected UDP was refused"
