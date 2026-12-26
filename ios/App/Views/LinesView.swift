@@ -75,7 +75,9 @@ struct GroupView: View {
                         }
                     }
                     if let sw = g.lastSwitch {
-                        Text(Words.ui(sw.from.isEmpty ? "pol.firstPick" : "pol.lastSwitch", ["time": shortTime(sw.at), "from": sw.from, "to": sw.to]) + " · " + switchWhy(sw))
+                        // The move, then why on its own line: in one run the
+                        // names wrap in the middle.
+                        Text(Words.ui(sw.from.isEmpty ? "pol.firstPick" : "pol.lastSwitch", ["time": shortTime(sw.at), "from": sw.from, "to": sw.to]) + "\n" + switchWhy(sw))
                             .font(.lkCaption)
                             .foregroundStyle(Palette.muted)
                     }
@@ -211,16 +213,13 @@ private struct MemberRow: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(member)
-                        .font(current ? .lkBody.weight(.semibold) : .lkBody)
-                        .foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if current {
-                        Badge(text: Words.ui("loc.current"), tone: .accent, filled: true)
-                    }
-                    if let scores = group.scores {
-                        ScoreBadge(score: scores[member])
+                // The badges go under a name that leaves them no room, rather
+                // than squeeze it into a narrow column.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { name; badges }
+                    VStack(alignment: .leading, spacing: 4) {
+                        name
+                        HStack(spacing: 6) { badges }
                     }
                 }
                 Text(subtitle).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
@@ -234,6 +233,23 @@ private struct MemberRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint(group.scores.map { scoreDetail($0[member]) } ?? "")
+    }
+
+    private var name: some View {
+        Text(member)
+            .font(current ? .lkBody.weight(.semibold) : .lkBody)
+            .foregroundStyle(Palette.fg)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var badges: some View {
+        if current {
+            Badge(text: Words.ui("loc.current"), tone: .accent, filled: true)
+        }
+        if let scores = group.scores {
+            ScoreBadge(score: scores[member])
+        }
     }
 
     /// "vless · grpc · reality", "built-in" or "group".
