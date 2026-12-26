@@ -24,7 +24,7 @@ final class Screenshots: XCTestCase {
     }
 
     private enum Fixture {
-        case connected, untested, off, alert, noLines, direct, noAuto
+        case connected, untested, off, alert, noLines, direct, noAuto, longNames
     }
 
     private func model(_ f: Fixture, tab: AppTab = .home) -> AppModel {
@@ -50,6 +50,9 @@ final class Screenshots: XCTestCase {
         case .noAuto:
             m.useFixture(status: Fixtures.status(running: true, auto: false), traffic: Fixtures.traffic(running: true), delays: Fixtures.delays,
                          regions: Fixtures.regions, nodes: Fixtures.nodes, tab: tab)
+        case .longNames:
+            m.useFixture(status: Fixtures.status(running: true, auto: false, lines: Fixtures.longLines), traffic: Fixtures.traffic(running: true),
+                         delays: Fixtures.delaysFor(Fixtures.longLines), tab: tab)
         case .noLines:
             m.useFixture(status: Fixtures.noLines, traffic: Fixtures.traffic(running: false), tab: tab)
         }
@@ -118,6 +121,14 @@ final class Screenshots: XCTestCase {
         try await shoot("13-group", { _ in NavigationStack { GroupView(name: "Auto") } }, model: { self.model(.connected) })
         try await shoot("14-rules", { _ in NavigationStack { RulesView() } }, model: { self.model(.connected) })
         try await shoot("18-data-usage", { _ in NavigationStack { DataUsageView() } }, model: { self.model(.connected) })
+        // Long names that differ only at the end (V2EX #346): whole in the
+        // lists; Home's card cuts the middle.
+        try await shoot("21-long-names-home", { _ in ContentView() }, model: { self.model(.longNames) })
+        try await shoot("22-long-names-lines", { _ in ContentView() }, model: { self.model(.longNames, tab: .lines) })
+        UserDefaults.standard.set("card", forKey: "linker.loc.view")
+        try await shoot("23-long-names-cards", { _ in ContentView() }, model: { self.model(.longNames, tab: .lines) })
+        UserDefaults.standard.removeObject(forKey: "linker.loc.view")
+        try await shoot("24-long-names-group", { _ in NavigationStack { GroupView(name: "Proxy") } }, model: { self.model(.longNames) })
         // The README hero's Chinese phones (scripts/readme-hero.py).
         Words.useLanguage("zh-Hans")
         try await shoot("31-zh-home-connected", { _ in ContentView() }, model: { self.model(.connected) })

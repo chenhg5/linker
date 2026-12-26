@@ -23,17 +23,22 @@ enum Fixtures {
         "🇯🇵 Tokyo 01", "🇯🇵 Tokyo 02", "🇭🇰 Hong Kong 01", "🇸🇬 Singapore 01", "🇺🇸 Los Angeles 01", "🇩🇪 Frankfurt 01",
     ]
 
-    static func status(running: Bool, mode: String = "rule", nodes: Int = 6, error: String? = nil, auto: Bool = true) -> Status {
+    /// Lines whose names share a long start and differ at the end, as some
+    /// providers name them (V2EX #346).
+    static let longLines = (1 ... 6).map { "🇯🇵 Japan Tokyo Premium IEPL Dedicated Line Netflix Disney ChatGPT Unlock Low Latency 0\($0) x\($0).0" }
+
+    static func status(running: Bool, mode: String = "rule", nodes: Int = 6, error: String? = nil, auto: Bool = true,
+                       lines: [String] = Fixtures.lines) -> Status {
         let members = ((auto ? ["Auto"] : []) + lines + ["DIRECT"]).map { "\"\($0)\"" }.joined(separator: ",")
         let autoMembers = lines.map { "\"\($0)\"" }.joined(separator: ",")
         let err = error.map { #", "last_error": "\#($0)""# } ?? ""
-        let autoGroup = auto ? #"{"name": "Auto", "type": "url-test", "members": [\#(autoMembers)], "selected": "🇯🇵 Tokyo 01", "now": "🇯🇵 Tokyo 01"},"# : ""
+        let autoGroup = auto ? #"{"name": "Auto", "type": "url-test", "members": [\#(autoMembers)], "selected": "\#(lines[0])", "now": "\#(lines[0])"},"# : ""
         return decode("""
         {"running": \(running), "mode": "\(mode)", "nodes": \(nodes), "accent": "mist"\(err),
          "groups": [
-           {"name": "Proxy", "type": "select", "members": [\(members)], "selected": "🇯🇵 Tokyo 01", "now": "🇯🇵 Tokyo 01"},
+           {"name": "Proxy", "type": "select", "members": [\(members)], "selected": "\(lines[0])", "now": "\(lines[0])"},
            \(autoGroup)
-           {"name": "Streaming", "type": "select", "members": ["Proxy", "🇺🇸 Los Angeles 01", "DIRECT"], "selected": "Proxy", "now": "🇯🇵 Tokyo 01"}
+           {"name": "Streaming", "type": "select", "members": ["Proxy", "\(lines[4])", "DIRECT"], "selected": "Proxy", "now": "\(lines[0])"}
          ]}
         """)
     }
@@ -55,14 +60,16 @@ enum Fixtures {
         """)
     }
 
-    static let delays: [String: Delay] = {
+    static let delays = delaysFor(lines)
+
+    static func delaysFor(_ lines: [String]) -> [String: Delay] {
         let ms = [46, 58, 71, 94, 168, 212]
         var out: [String: Delay] = [:]
         for (i, name) in lines.enumerated() {
             out[name] = Delay(name: name, ms: ms[i], error: nil, at: now, errorCode: nil)
         }
         return out
-    }()
+    }
 
     static let regions: [String: RegionInfo] = {
         let places: [(String, String)] = [("JP", "Tokyo"), ("JP", "Tokyo"), ("HK", "Hong Kong"), ("SG", "Singapore"), ("US", "Los Angeles"),
