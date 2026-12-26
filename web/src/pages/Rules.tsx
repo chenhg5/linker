@@ -311,6 +311,11 @@ export default function Rules() {
             </span>
             {r.no_resolve && <span className="ms-1.5 shrink-0 text-[10px] text-muted">no-resolve</span>}
             <SourceTag source={r.source} t={t} />
+            {r.own && (
+              <span className="ms-1.5 shrink-0 rounded bg-accent/15 px-1 py-px text-[10px] font-medium leading-none text-accent-ink" title={t("rules.ownHint")} data-own>
+                {t("rules.own")}
+              </span>
+            )}
             <GoneBadge gone={r.gone} className="ms-1.5" />
             {r.removed_by && (
               <span className="ms-2 inline-flex min-w-[3.5rem] shrink-[4]">

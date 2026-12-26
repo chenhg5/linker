@@ -324,6 +324,12 @@
 "imp.localTitle" = "設定檔裡還有這些本機設定";
 "imp.looksLikeSub" = "這看起來是一個訂閱網址";
 "imp.looksLikeSubHint" = "訂閱會自動更新線路。建議新增為訂閱，而不是當成一條線路。";
+"imp.ownRuleNot" = "無法保留：{name} 已經不在了";
+"imp.ownRules" = "保留我自己的 {n} 條規則";
+"imp.ownRulesHint" = "放在匯入的規則前面，照樣先生效。";
+"imp.ownRulesNone" = "你自己的規則無法保留";
+"imp.ownRulesOld" = "保留這份設定裡沒有的 {n} 條規則";
+"imp.ownRulesOldHint" = "Linker 分不清這些是你加的，還是以前匯入的。以後會記住。";
 "imp.preview" = "預覽";
 "imp.replace" = "已識別 {format} 設定檔。請先預覽：匯入會替換線路、策略群組和規則，並儲存還原點。";
 "imp.skipped" = "跳過 {item}：{reason}";
@@ -863,6 +869,8 @@
 "rules.new" = "新增規則";
 "rules.noResolveHint" = "這條規則不為網站查詢 IP 位址";
 "rules.noRuleSets" = "還沒有規則列表（在網站頁新增）";
+"rules.own" = "我的";
+"rules.ownHint" = "你自己加的。訂閱更新不會改動它，重新匯入設定時也會保留。";
 "rules.pol.builtin" = "內建";
 "rules.pol.groups" = "策略群組";
 "rules.pol.nodes" = "節點";
