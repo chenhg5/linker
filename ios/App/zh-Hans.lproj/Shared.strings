@@ -653,6 +653,7 @@
 "pol.switchDown" = "{from} 不可用";
 "pol.switchDownCheck" = "{from} 不可用：测速失败";
 "pol.switchDownFailures" = "{from} 不可用：连续 {n} 次连接失败";
+"pol.switchSpeedTest" = "{to} 在测速中最快";
 "pol.switchTested" = "{from} 尚未测试，{to} 测试正常";
 "pol.test" = "测速";
 "pol.title" = "策略组";

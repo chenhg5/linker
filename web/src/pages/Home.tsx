@@ -316,9 +316,9 @@ export default function Home() {
             </div>
             <div className="mt-2.5 flex items-center gap-3">
               <Flag code={place?.code} size={30} />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="truncate text-[15px] font-semibold">{direct ? t("home.noLine") : isAuto ? t("home.auto") : place?.place ?? "—"}</div>
-                <div className="truncate text-[11.5px] text-muted">{direct ? t("home.noLineHint") : (node && status.nicknames?.[node]) || place?.label}</div>
+                <MiddleCut lines={2} text={(direct ? t("home.noLineHint") : (node && status.nicknames?.[node]) || place?.label) ?? ""} className="block text-[11.5px] leading-snug text-muted" />
               </div>
             </div>
           </button>

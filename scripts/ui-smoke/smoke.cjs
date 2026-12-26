@@ -270,6 +270,7 @@ rules:
 
   englishCounts();
   const browser = await chromium.launch({ args: ["--no-proxy-server"] });
+  tolerateGoneRequests(browser);
   const started = Date.now();
   try {
     if (WEB) {
@@ -405,6 +406,36 @@ function watch(page, where) {
     if (r.status() >= 500) problems.push(`HTTP ${r.status()}: ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
   return problems;
+}
+
+// tolerateGoneRequests: a stub that first asks the daemon (route.fetch) may
+// still wait for it when its page reloads, closes or drops the stub. Its
+// request is gone then, and answering it throws outside every step, which
+// would end the whole run. Any other error in a stub still does.
+const GONE = /Route is already handled|Request context disposed|response has been disposed|has been closed/;
+function tolerateGoneRequests(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const ctx = await newContext(options);
+    ctx.on("page", (page) => {
+      const wrapped = new WeakMap(); // stub -> what is registered for it
+      const route = page.route.bind(page);
+      const unroute = page.unroute.bind(page);
+      page.route = (url, stub, opts) => {
+        const run = async (...args) => {
+          try {
+            await stub(...args);
+          } catch (e) {
+            if (!GONE.test(String(e?.message))) throw e;
+          }
+        };
+        wrapped.set(stub, run);
+        return route(url, run, opts);
+      };
+      page.unroute = (url, stub) => unroute(url, stub && (wrapped.get(stub) ?? stub));
+    });
+    return ctx;
+  };
 }
 
 async function newPage(browser, base, theme, width, where) {
@@ -1573,7 +1604,7 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
-    await step(page, problems, shots, "Home: a long name in Fastest lines loses its middle, not its end", async () => {
+    await step(page, problems, shots, "Home: a long name in the Line card and in Fastest lines loses its middle, not its end", async () => {
       // The fixture's lines reach nothing: made-up lines with delays, whose
       // names share a long start and differ only at the end.
       const names = [1, 2, 3, 4, 5].map((i) => `Japan Tokyo Premium IEPL Dedicated Line Netflix Disney ChatGPT Unlock Low Latency 0${i} x${i}.0`);
@@ -1597,8 +1628,13 @@ async function interactions(browser, base, api, shots) {
           for (const theme of THEMES) {
             await page.evaluate((v) => document.documentElement.setAttribute("data-theme", v), theme);
             await sleep(200);
-            await page.screenshot({ path: path.join(shots, `home-fastest-long-${theme}-${width}.png`) });
+            await page.screenshot({ path: path.join(shots, `home-long-names-${theme}-${width}.png`) });
           }
+          const inUse = await page.locator("[data-line-card] [data-cut]").evaluate((el) => {
+            const seen = el.querySelector("[aria-hidden]");
+            return { text: seen.textContent, title: el.title, lines: new Set(Array.from(seen.getClientRects(), (r) => Math.round(r.top))).size, over: seen.getBoundingClientRect().width - el.getBoundingClientRect().width };
+          });
+          if (inUse.lines !== 2 || inUse.over > 0.5 || !inUse.text.startsWith("Japan Tokyo") || !inUse.text.includes("…") || !inUse.text.endsWith("01 x1.0") || inUse.title !== all[0]) throw new Error(`the Line card at ${width}: ${JSON.stringify(inUse)}`);
           const rows = await card.locator("[data-cut]").evaluateAll((els) =>
             els.map((el) => {
               const seen = el.querySelector("[aria-hidden]");

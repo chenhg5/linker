@@ -224,7 +224,8 @@ private fun Summary(g: Group, testing: Boolean, onTest: () -> Unit) {
             }
             g.lastSwitch?.let { sw ->
                 Text(
-                    stringResource(R.string.pol_last_switch, shortTime(sw.at), sw.from, sw.to) + " · " + switchText(sw),
+                    (if (sw.from.isEmpty()) stringResource(R.string.pol_first_pick, shortTime(sw.at), sw.to)
+                    else stringResource(R.string.pol_last_switch, shortTime(sw.at), sw.from, sw.to)) + " · " + switchText(sw),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.muted,
                 )
@@ -308,6 +309,10 @@ private fun downText(r: DownReason): String = when (r) {
 
 @Composable
 private fun switchText(sw: GroupSwitch): String = when (val w = switchWhy(sw)) {
+    SwitchWhy.SpeedTest -> stringResource(R.string.pol_switch_speed_test, sw.to)
+    SwitchWhy.FirstConnect -> stringResource(R.string.pol_first_connect)
+    SwitchWhy.FirstHealth -> stringResource(R.string.pol_first_health)
+    SwitchWhy.Tested -> stringResource(R.string.pol_switch_tested, sw.from, sw.to)
     SwitchWhy.Better -> stringResource(R.string.pol_switch_better, sw.to, sw.from)
     is SwitchWhy.DownFailures -> pluralStringResource(R.plurals.pol_switch_down_failures, w.n, w.n, sw.from)
     SwitchWhy.DownCheck -> stringResource(R.string.pol_switch_down_check, sw.from)

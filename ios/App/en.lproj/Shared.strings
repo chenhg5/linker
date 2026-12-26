@@ -653,6 +653,7 @@
 "pol.switchDown" = "{from} was down";
 "pol.switchDownCheck" = "{from} was down: its health check failed";
 "pol.switchDownFailures" = "{from} was down: {n, plural, one {# connection} other {# connections in a row}} failed";
+"pol.switchSpeedTest" = "{to} was fastest in a speed test";
 "pol.switchTested" = "{from} was not tested yet; {to} tested good";
 "pol.test" = "Test speed";
 "pol.title" = "Policy groups";
