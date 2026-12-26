@@ -125,13 +125,16 @@ A WireGuard `.conf` file (as `wg-quick` and most WireGuard servers and apps writ
 Lines Linker recognises but cannot connect with yet are skipped with a reason the apps show in their own language (the `code` of each skipped entry):
 
 - `xhttp`: VMess or Trojan over the XHTTP (`splithttp`) transport. Linker runs XHTTP for VLESS only (below). Builds without the `with_xhttp` tag also skip VLESS over XHTTP.
+- `tls`: a SOCKS5 line over TLS (Clash `tls: true`, or a `socks5://` link with `security=tls`), which the core can't connect with.
 - `amneziawg_15`: an AmneziaWG line or `.conf` that uses 1.5's `J1`-`J3` or `Itime`, which AmneziaWG 2.0 dropped (empty or 0 is fine).
 - `amnezia_key`: an Amnezia app key (`vpn://`); share the connection from the Amnezia app as an AmneziaWG `.conf` instead.
 - `amneziawg`, `amneziawg_conf`: AmneziaWG lines and files, from Linker versions before AmneziaWG support.
 
 A skipped share link is named by its name (`#name`), else as `vless line to host:port`, never by the link itself: the rest of a link is a password or a UUID.
 
-TLS options apply to every type that uses TLS:
+TLS options apply to VMess, VLESS, Trojan, Hysteria, Hysteria 2, TUIC, AnyTLS and HTTP lines. Other types leave them out with a warning: Shadowsocks, Snell and SSH have their own encryption (an imported `tls: true` on them is ignored, as mihomo does), and a SOCKS5 line with TLS refuses connections rather than sending its traffic in the clear.
+
+TLS options apply to these types:
 
 ```yaml
 tls:

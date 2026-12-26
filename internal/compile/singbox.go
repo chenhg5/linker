@@ -1769,6 +1769,16 @@ func NodeConfig(n node.Node) (*NodeObjects, error) {
 		res.Endpoint = wireGuardEndpoint(n)
 		return res, nil
 	}
+	if t := n.TLS; t != nil && t.Enabled && !node.TakesTLS(n.Type) {
+		if n.Type == node.TypeSOCKS {
+			// Without TLS its credentials and traffic would go in the clear:
+			// it refuses connections, and the rest of the profile works.
+			res.Outbounds = append(res.Outbounds, obj{"type": "block", "tag": n.Name})
+			res.Warnings = append(res.Warnings, "is a SOCKS5 line over TLS, which Linker can't connect with; it refuses connections")
+			return res, nil
+		}
+		res.Warnings = append(res.Warnings, fmt.Sprintf("%s lines don't run over TLS; its tls settings are left out", n.Type))
+	}
 	o, err := Outbound(n)
 	if err != nil {
 		return nil, err
@@ -2140,7 +2150,10 @@ func Outbound(n node.Node) (obj, error) {
 	default:
 		return nil, fmt.Errorf("node %q: unsupported type %q", n.Name, n.Type)
 	}
-	if n.TLS != nil && n.TLS.Enabled {
+	// Only types whose outbound takes tls get it: sing-box refuses an
+	// unknown field, and one such line would stop the whole profile.
+	// NodeConfig deals with the others.
+	if n.TLS != nil && n.TLS.Enabled && node.TakesTLS(n.Type) {
 		o["tls"] = tlsOptions(n)
 	}
 	if n.Transport != nil {

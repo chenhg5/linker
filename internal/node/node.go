@@ -278,6 +278,18 @@ type Reality struct {
 }
 
 // Validate reports the first problem that would stop the node from working.
+// TakesTLS says whether lines of type typ can run over TLS in the core.
+// Shadowsocks, Snell and SSH have their own encryption (mihomo ignores
+// tls: true on them); WireGuard is not TCP; the core's SOCKS client has
+// no TLS.
+func TakesTLS(typ string) bool {
+	switch typ {
+	case TypeVMess, TypeVLESS, TypeTrojan, TypeHysteria2, TypeHysteria, TypeTUIC, TypeAnyTLS, TypeHTTP:
+		return true
+	}
+	return false
+}
+
 func (n *Node) Validate() error {
 	if strings.TrimSpace(n.Name) == "" {
 		return errors.New("node has no name")
