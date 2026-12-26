@@ -60,6 +60,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Download the Go modules (retried)
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - name: Desktop proxy tools (Linux system proxy tests use the real gsettings and kwriteconfig)
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gsettings-desktop-schemas kde-cli-tools
       - run: make vet
@@ -78,6 +81,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Download the Go modules (retried)
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - name: Build
         run: |
           make cross VERSION=${{ env.VERSION }} CROSS_TARGETS=${{ matrix.target }}
@@ -143,6 +149,9 @@ jobs:
           # On a self-hosted Mac the Go caches stay on disk between runs; saving
           # them to the Actions cache packs the whole of that Mac's caches and fails.
           cache: ${{ inputs.mac_runner != 'self-hosted' }}
+      - name: Download the Go modules (retried)
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - name: Signing identity and notary profile (when the secrets are set)
         if: env.SIGN == 'true'
         env:
@@ -237,6 +246,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Download the Go modules (retried)
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - name: Build Linker.exe with icon and version resources (amd64, arm64)
         run: |
           mkdir -p dist
@@ -267,6 +279,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Download the Go modules (retried)
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - name: GTK 4, WebKitGTK 6.0 and a virtual display
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus desktop-file-utils rpm
       - name: Build and package
@@ -303,6 +318,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Download the Go modules (retried)
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - name: Build packages
         run: |
           make openwrt VERSION=${{ env.VERSION }} OPENWRT_APK=required
@@ -351,6 +369,10 @@ jobs:
         if: steps.key.outputs.signed == 'true'
         with:
           go-version-file: go.mod
+      - name: Download the Go modules (retried)
+        if: steps.key.outputs.signed == 'true'
+        shell: bash
+        run: sh scripts/go-retry.sh modules
       - uses: actions/setup-java@v4
         if: steps.key.outputs.signed == 'true'
         with:
