@@ -27,7 +27,7 @@ func TestResetNetworkEndsOpenConnections(t *testing.T) {
 			if err != nil {
 				return
 			}
-			go func() { _, _ = io.Copy(io.Discard, c) }()
+			go func() { _, _ = io.Copy(c, c) }() // echo
 		}
 	}()
 
@@ -55,11 +55,15 @@ func TestResetNetworkEndsOpenConnections(t *testing.T) {
 	}
 	a := dial()
 	defer a.Close()
-	// The core lists a connection a moment after it answers the CONNECT.
-	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if list, _ := c.Connections(); len(list) == 1 || time.Now().After(deadline) {
-			break
-		}
+	// The inbound answers the CONNECT before the core has dialed the
+	// server, and only a connection that got through is the core's to
+	// end: wait for a byte to come back through it.
+	_ = a.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := a.Write([]byte{'x'}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(a, make([]byte, 1)); err != nil {
+		t.Fatalf("no echo through the core: %v", err)
 	}
 
 	if err := c.ResetNetwork(); err != nil {
