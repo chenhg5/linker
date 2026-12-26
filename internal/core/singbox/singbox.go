@@ -326,6 +326,7 @@ func (c *Core) startLocked(rest, same []byte, lims map[string]core.Limit) error 
 		owner = newOwnerLookup(log.NewNOPFactory().Logger(), b.Router().NeedFindProcess)
 	}
 	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed, owner)
+	logLANRefusals(b.Router().Rules(), lanSourceRules(opts), c.lanRefusalLogf)
 	if c.platform == nil && opts.Route != nil {
 		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
 	}
