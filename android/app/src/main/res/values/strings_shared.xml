@@ -92,6 +92,11 @@
     <string name="quality_ok">Connection is OK</string>
     <string name="quality_slow">Connection is slow</string>
     <string name="quality_down">Not reachable</string>
+    <string name="quality_timeout">Timed out</string>
+    <string name="delay_refused">Connection refused</string>
+    <string name="delay_dns">Could not find the server (DNS)</string>
+    <string name="delay_tls">TLS handshake failed</string>
+    <string name="delay_closed">The server closed the connection</string>
     <string name="latency_ms">%1$s ms</string>
     <string name="all">All</string>
     <string name="lines_subtitle">Pick where your traffic goes out. Closer usually means faster.</string>

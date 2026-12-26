@@ -47,6 +47,7 @@ HTTP_PID=$!
 # A stand-in model service for the AI assistant (OpenAI-compatible).
 python3 "$HERE/fakemodel.py" 18081 > "$T/fakemodel.log" 2>&1 &
 MODEL_PID=$!
+TLS_PID= # started where it is needed
 # Built outside $T, which CI uploads.
 SS_BIN="$(mktemp -d)/ssserver"
 (cd "$ROOT" && go build -tags "$TAGS" -o "$SS_BIN" ./scripts/android-e2e/ssserver) || { echo "build ssserver"; exit 2; }
@@ -54,7 +55,7 @@ SS_BIN="$(mktemp -d)/ssserver"
 SS_PID=$!
 # On any exit (a time limit included): stop the servers, keep the logs.
 cleanup() {
-	kill $HTTP_PID $SS_PID $MODEL_PID 2> /dev/null
+	kill $HTTP_PID $SS_PID $MODEL_PID $TLS_PID 2> /dev/null
 	adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
 	adb exec-out screencap -p > "$T/screens/last.png" 2> /dev/null
 }
@@ -882,6 +883,59 @@ if start_with "$T/p9.yaml"; then
 else
 	bad "connect (long line names)"
 fi
+adb shell wm density reset
+
+# Lines that fail the speed test, each in its own way, on a narrow phone:
+# a certificate nobody signed, nothing listening on port 9, a name that never
+# resolves, nothing answering at a TEST-NET address, and a web server in
+# a line's place (a failure Linker has no words of its own for).
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=example.com -keyout "$T/tls.key" -out "$T/tls.crt" 2> /dev/null
+python3 "$HERE/badtls.py" 18443 "$T/tls.crt" "$T/tls.key" > /dev/null 2>&1 &
+TLS_PID=$!
+cat > "$T/p10.yaml" <<YAML
+mode: rule
+listen: 127.0.0.1:7890
+proxies:
+  - {name: "🇯🇵 Tokyo 01", type: trojan, server: 10.0.2.2, port: 18443, password: android-test, tls: {enabled: true, sni: example.com}}
+  - {name: "🇭🇰 Hong Kong 02", type: shadowsocks, server: 10.0.2.2, port: 9, method: aes-128-gcm, password: android-test}
+  - {name: "🇸🇬 Singapore 03", type: shadowsocks, server: line.invalid, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "🇺🇸 Los Angeles 04", type: shadowsocks, server: 203.0.113.44, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "🇩🇪 Frankfurt 05", type: trojan, server: 10.0.2.2, port: 18080, password: android-test}
+groups:
+  - {name: Proxy, type: select, proxies: ["🇯🇵 Tokyo 01", "🇭🇰 Hong Kong 02", "🇸🇬 Singapore 03", "🇺🇸 Los Angeles 04", "🇩🇪 Frankfurt 05", DIRECT]}
+  - {name: Backup, type: select, proxies: ["🇯🇵 Tokyo 01", "🇭🇰 Hong Kong 02", "🇸🇬 Singapore 03", "🇺🇸 Los Angeles 04", "🇩🇪 Frankfurt 05"]}
+rules:
+  - MATCH,DIRECT
+YAML
+# app_lang TAG: Linker's own language ("" follows the system).
+app_lang() { adb shell "cmd locale set-app-locales $PKG --user current --locales '$1'" > /dev/null 2>&1; sleep 3; }
+adb shell wm density 480
+if start_with "$T/p10.yaml" && python3 "$HERE/ui.py" tap Lines && wait_has "Test speed"; then
+	python3 "$HERE/ui.py" tap "Test speed" && sleep 12
+	shot 20-failed-lines-en
+	python3 "$HERE/ui.py" has "TLS handshake failed" && ok "Lines: a failed test says why (TLS)" || bad "Lines: a failed test does not say why (TLS)"
+	python3 "$HERE/ui.py" has "Connection refused" && ok "Lines: a failed test says why (refused)" || bad "Lines: a failed test does not say why (refused)"
+	night yes; shot 20-failed-lines-en-dark; night no
+	if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap Cards && sleep 2; then
+		shot 20-failed-cards-en
+		python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap List && sleep 1
+	fi
+	python3 "$HERE/ui.py" tap Home && sleep 2
+	shot 20-failed-home-en
+	night yes; shot 20-failed-home-en-dark; night no
+	app_lang zh-CN
+	shot 20-failed-home-zh
+	night yes; shot 20-failed-home-zh-dark; night no
+	python3 "$HERE/ui.py" tap 线路 && sleep 2
+	shot 20-failed-lines-zh
+	night yes; shot 20-failed-lines-zh-dark; night no
+	app_lang ""
+	for _ in 1 2 3; do adb shell input swipe 540 1900 540 400 300; sleep 1; done
+	python3 "$HERE/ui.py" tap Backup && sleep 3 && shot 20-failed-group-en
+else
+	bad "connect (lines that fail the speed test)"
+fi
+kill $TLS_PID 2> /dev/null
 adb shell wm density reset
 
 # Per-app VPN picker (V2EX #307): apps with a launcher entry by default; a

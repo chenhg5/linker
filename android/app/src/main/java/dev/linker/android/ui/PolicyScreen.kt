@@ -259,6 +259,7 @@ private fun MemberRow(group: Group, member: String, current: Boolean, kind: Stri
                     if (group.scores != null) ScoreBadge(sc)
                 }
                 Text(kind, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DelayCause(delay)
                 scoreLine(sc)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall.merge(Numeric), color = c.muted, maxLines = 1)
                 }
