@@ -14,6 +14,8 @@ import XCTest
 @MainActor
 final class Screenshots: XCTestCase {
     private let size = CGSize(width: 393, height: 852)
+    /// The narrowest iPhone (SE).
+    private let small = CGSize(width: 375, height: 667)
 
     private var outDir: URL {
         let env = ProcessInfo.processInfo.environment["SCREENSHOTS_DIR"]
@@ -24,7 +26,7 @@ final class Screenshots: XCTestCase {
     }
 
     private enum Fixture {
-        case connected, untested, off, alert, noLines, direct, noAuto, longNames
+        case connected, untested, off, alert, noLines, direct, global, switched, noAuto, longNames
     }
 
     private func model(_ f: Fixture, tab: AppTab = .home) -> AppModel {
@@ -40,6 +42,13 @@ final class Screenshots: XCTestCase {
                          nodes: Fixtures.nodes, tab: tab)
         case .direct:
             m.useFixture(status: Fixtures.status(running: true, mode: "direct"), traffic: Fixtures.traffic(running: true),
+                         delays: Fixtures.delays, regions: Fixtures.regions, nodes: Fixtures.nodes, tab: tab)
+        // Wide speeds too: the narrowest phone must still fit them.
+        case .global:
+            m.useFixture(status: Fixtures.switched(mode: "global"), traffic: Fixtures.traffic(running: true, up: 12_400_000, down: 118_600_000),
+                         delays: Fixtures.delays, regions: Fixtures.regions, nodes: Fixtures.nodes, tab: tab)
+        case .switched:
+            m.useFixture(status: Fixtures.switched(), traffic: Fixtures.traffic(running: true, up: 12_400_000, down: 118_600_000),
                          delays: Fixtures.delays, regions: Fixtures.regions, nodes: Fixtures.nodes, tab: tab)
         case .off:
             m.useFixture(status: Fixtures.status(running: false), traffic: Fixtures.traffic(running: false), delays: Fixtures.delays,
@@ -69,7 +78,7 @@ final class Screenshots: XCTestCase {
 
     /// Draws content in a window of the screen's size and writes name-light.png
     /// and name-dark.png.
-    private func shoot<V: View>(_ name: String, guide: String = "done", _ content: @escaping (AppModel) -> V, model makeModel: @escaping () -> AppModel) async throws {
+    private func shoot<V: View>(_ name: String, guide: String = "done", size: CGSize? = nil, _ content: @escaping (AppModel) -> V, model makeModel: @escaping () -> AppModel) async throws {
         UserDefaults.standard.set(guide, forKey: OnboardingView.key)
         UserDefaults.standard.set(ThemeChoice.system.rawValue, forKey: ThemeChoice.key)
         for dark in [false, true] {
@@ -83,10 +92,14 @@ final class Screenshots: XCTestCase {
                 throw XCTSkip("no window scene")
             }
             let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(origin: .zero, size: size)
+            window.frame = CGRect(origin: .zero, size: size ?? self.size)
             window.overrideUserInterfaceStyle = dark ? .dark : .light
             window.rootViewController = host
             window.makeKeyAndVisible()
+            if size == small {
+                // The SE's status bar, not this simulator's Dynamic Island.
+                host.additionalSafeAreaInsets.top = 20 - window.safeAreaInsets.top
+            }
             // Layout, onAppear and first animations.
             try await Task.sleep(for: .milliseconds(900))
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -133,6 +146,19 @@ final class Screenshots: XCTestCase {
         Words.useLanguage("zh-Hans")
         try await shoot("31-zh-home-connected", { _ in ContentView() }, model: { self.model(.connected) })
         try await shoot("32-zh-data-usage", { _ in NavigationStack { DataUsageView() } }, model: { self.model(.connected) })
+        // Text must fit in both languages, on the SE and on a normal phone.
+        for (lang, tag) in [(nil, "en"), ("zh-Hans", "zh")] as [(String?, String)] {
+            Words.useLanguage(lang)
+            try await shoot("41-se-home-rule-\(tag)", size: small, { _ in ContentView() }, model: { self.model(.switched) })
+            try await shoot("42-se-home-global-\(tag)", size: small, { _ in ContentView() }, model: { self.model(.global) })
+            try await shoot("43-se-home-direct-\(tag)", size: small, { _ in ContentView() }, model: { self.model(.direct) })
+            try await shoot("44-se-home-off-\(tag)", size: small, { _ in ContentView() }, model: { self.model(.off) })
+            try await shoot("45-se-group-switched-\(tag)", size: small, { _ in NavigationStack { GroupView(name: "Auto") } }, model: { self.model(.switched) })
+            try await shoot("46-home-rule-\(tag)", { _ in ContentView() }, model: { self.model(.switched) })
+            try await shoot("47-home-global-\(tag)", { _ in ContentView() }, model: { self.model(.global) })
+            try await shoot("48-home-direct-\(tag)", { _ in ContentView() }, model: { self.model(.direct) })
+            try await shoot("49-group-switched-\(tag)", { _ in NavigationStack { GroupView(name: "Auto") } }, model: { self.model(.switched) })
+        }
         Words.useLanguage(nil)
         try await shoot("15-add-subscription", { _ in AddSubscriptionView() }, model: { self.model(.connected) })
         try await shoot("16-add-lines", { _ in PasteLinesView() }, model: { self.model(.connected) })
