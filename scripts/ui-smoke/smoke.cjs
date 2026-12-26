@@ -2883,7 +2883,7 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
-    await step(page, problems, shots, "Subscriptions: overrides stay a quiet link; create one with a rule (preview first), list it, switch it off; Clash Verge Rev import dry run", async () => {
+    await step(page, problems, shots, "Subscriptions: overrides are behind My changes; create one with a rule (preview first), list it, switch it off; Clash Verge Rev import dry run", async () => {
       const body = lines(["Ovr HK 1", "Ovr JP 1"], 25000);
       const srv = http.createServer((_, res) => res.end(body));
       await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -2892,11 +2892,11 @@ async function interactions(browser, base, api, shots) {
         await api("POST", "/v1/subscriptions/add", { name: "Smoke Ovr", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
         if ((await names()).length) throw new Error(`overrides before the test: ${await names()}`);
         await go("subscriptions");
-        // No overrides: quiet links only, no card and no count.
+        // No overrides: the buttons only, no card and no count.
         const card = page.locator("main .card", { hasText: "Smoke Ovr" });
         const link = card.locator("[data-overrides-link]");
         await link.waitFor();
-        if ((await link.innerText()).trim() !== "Overrides") throw new Error(`card link: ${await link.innerText()}`);
+        if ((await link.innerText()).trim() !== "My changes") throw new Error(`card link: ${await link.innerText()}`);
         // Copy link: the real address goes to the clipboard (fetched on click,
         // never shown); the toast warns it holds the access token.
         const subURL = `http://127.0.0.1:${srv.address().port}/sub`;
@@ -2962,7 +2962,7 @@ async function interactions(browser, base, api, shots) {
         await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
         await qrd.waitFor({ state: "detached" });
         const all = page.locator(`main [data-overrides-scope="all"]`);
-        if ((await all.innerText()).trim() !== "Overrides for all subscriptions" || (await all.evaluate((e) => e.classList.contains("card")))) throw new Error("the all-subscriptions row is not a quiet link");
+        if ((await all.innerText()).trim() !== "My changes to all subscriptions" || (await all.evaluate((e) => e.classList.contains("card")))) throw new Error("the all-subscriptions row is not a button outside a card");
         // Create one with a rule through the editor.
         await link.click();
         const dialog = page.getByRole("dialog");
@@ -2986,7 +2986,7 @@ async function interactions(browser, base, api, shots) {
         await until(async () => (await names()).includes("Smoke override"), "the override saved");
         await page.getByRole("button", { name: "Undo" }).waitFor();
         await dialog.locator('[data-override="Smoke override"]').waitFor();
-        await until(async () => (await link.innerText()).trim() === "1 override", "the card counts it");
+        await until(async () => (await link.innerText()).trim() === "My changes · 1 override", "the card counts it");
         // Switch it off.
         await dialog.getByRole("switch", { name: "Override Smoke override on or off" }).click();
         await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke override")?.enabled === false, "switched off");

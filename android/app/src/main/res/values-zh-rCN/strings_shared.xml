@@ -290,9 +290,9 @@
     <string name="mod_reason_host_value">写法有误</string>
     <string name="mod_reason_host_mapping">不支持 %1$s 的映射</string>
     <string name="mod_reason_dns_server">不支持 %1$s 的 DNS 服务器</string>
-    <string name="ovr_link">覆写</string>
-    <string name="ovr_all_title">所有订阅的覆写</string>
-    <string name="ovr_sub_title">%1$s 的覆写</string>
+    <string name="ovr_link">我的修改</string>
+    <string name="ovr_all_title">我对所有订阅的修改</string>
+    <string name="ovr_sub_title">我对 %1$s 的修改</string>
     <string name="ovr_scope_all">所有订阅</string>
     <string name="ovr_has_warnings">有警告</string>
     <string name="ovr_on">开启</string>

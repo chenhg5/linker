@@ -129,7 +129,7 @@ Imports: `profile import-clash` / `import-surge` and migration **keep `overrides
 
 ## 4. UI
 
-**Subscriptions page.** Each subscription card gets an "Overrides" entry with a count ("2 overrides, 1 off"). A first row on the page, "Overrides for all subscriptions", holds the `scope: all` ones.
+**Subscriptions page.** (The app now calls these "My changes"; an item inside is still an override.) Each subscription card gets an "Overrides" entry with a count ("2 overrides, 1 off"). A first row on the page, "Overrides for all subscriptions", holds the `scope: all` ones.
 
 **Editor** (a dialog, one override at a time, built on the LNK-65 popover and dialog components):
 

@@ -526,13 +526,13 @@
 "ov.uncertain" = "前面有 {n} 条规则（GEOIP / GEOSITE / RULE-SET）只能在实际连接时判断";
 "ov.upload" = "上传";
 "ov.where" = "它会走哪条线？";
-"ovr.allTitle" = "所有订阅的覆写";
+"ovr.allTitle" = "我对所有订阅的修改";
 "ovr.count" = "{n} 个覆写";
 "ovr.countOff" = "{n} 个覆写，{off} 个已关闭";
 "ovr.empty" = "还没有覆写。";
 "ovr.hasWarnings" = "有警告";
 "ovr.inactive" = "等待它的订阅";
-"ovr.link" = "覆写";
+"ovr.link" = "我的修改";
 "ovr.mark.from" = "来自覆写「{name}」";
 "ovr.mark.removed" = "被覆写「{name}」移除";
 "ovr.off" = "关闭";
@@ -545,7 +545,7 @@
 "ovr.orphan" = "这个订阅已不存在；这些覆写会等它回来再生效。";
 "ovr.phoneReadOnly" = "此处只读。覆写请在电脑上的 Linker 中编辑。";
 "ovr.scopeAll" = "所有订阅";
-"ovr.subTitle" = "{name} 的覆写";
+"ovr.subTitle" = "我对 {name} 的修改";
 "ovr.undo" = "撤销";
 "ovr.undoChanged" = "之后配置又有改动，撤销会连那些改动一起撤掉。请到配置备份里选择要恢复的内容。";
 "ovr.undoFailed" = "现在无法恢复这个恢复点";

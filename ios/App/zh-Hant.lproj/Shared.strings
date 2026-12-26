@@ -526,13 +526,13 @@
 "ov.uncertain" = "前面有 {n} 條規則（GEOIP / GEOSITE / RULE-SET）只能在實際連線時判斷";
 "ov.upload" = "上傳";
 "ov.where" = "它會走哪條線？";
-"ovr.allTitle" = "所有訂閱的覆寫";
+"ovr.allTitle" = "我對所有訂閱的修改";
 "ovr.count" = "{n} 個覆寫";
 "ovr.countOff" = "{n} 個覆寫，{off} 個已關閉";
 "ovr.empty" = "還沒有覆寫。";
 "ovr.hasWarnings" = "有警告";
 "ovr.inactive" = "等待它的訂閱";
-"ovr.link" = "覆寫";
+"ovr.link" = "我的修改";
 "ovr.mark.from" = "來自覆寫「{name}」";
 "ovr.mark.removed" = "被覆寫「{name}」移除";
 "ovr.off" = "關閉";
@@ -545,7 +545,7 @@
 "ovr.orphan" = "這個訂閱已不存在；這些覆寫會等它回來再生效。";
 "ovr.phoneReadOnly" = "此處唯讀。覆寫請在電腦上的 Linker 中編輯。";
 "ovr.scopeAll" = "所有訂閱";
-"ovr.subTitle" = "{name} 的覆寫";
+"ovr.subTitle" = "我對 {name} 的修改";
 "ovr.undo" = "復原";
 "ovr.undoChanged" = "之後設定檔又有變更，復原會連那些變更一起復原。請到設定備份選擇要還原的內容。";
 "ovr.undoFailed" = "現在無法還原這個還原點";
