@@ -55,16 +55,16 @@ So today the old copy is deleted right after the swap. A bad update can only be 
 ### What is kept
 
 - **What:** one previous version, the one that ran before the last update. "Previous" means the version that was installed, not the newest older release.
-- **Where:** `<home>/updates/previous/`, holding the copy and a `previous.json`. That file records:
+- **Where:** `<home>/updates/previous.noindex/`, holding the copy, with `updates/previous.json` beside it. The folder name ends in `.noindex` so Spotlight skips it. On macOS the copy is named `Linker.app.previous`: without the `.app` suffix, LaunchServices doesn't register it, so `linker://` links, Open With, Spotlight, login items and SMAppService never pick the old copy by its bundle ID. Going back renames it to `Linker.app`, which keeps the code signature valid. `previous.json` records:
   - the version, the file name and its SHA-256;
   - the time the update was installed;
   - the id of the backup made just before it.
 
 | Platform | Kept | How | Size |
 |---|---|---|---|
-| macOS | the old `Linker.app` | `install.sh` moves `Linker.app.old` into `previous/` instead of deleting it (a rename on the same volume; a copy otherwise) | a universal bundle; measure on a Mac (the DMG is 59 MB) |
-| Windows | the old `.exe` | `swapExe` copies the old exe to `previous/` before overwriting it | the exe size |
-| Linux AppImage | the old AppImage | renamed into `previous/` before the new one is renamed in | 38 MB |
+| macOS | the old `Linker.app`, as `Linker.app.previous` | `install.sh` moves `Linker.app.old` into `previous.noindex/` instead of deleting it (a rename on the same volume; a copy otherwise) | a universal bundle; measure on a Mac (the DMG is 59 MB) |
+| Windows | the old `.exe` | `swapExe` moves the old exe to `previous.noindex/` instead of deleting it | the exe size |
+| Linux AppImage | the old AppImage | a hard link (else a copy) made before the new one is renamed in, moved to `previous.noindex/` once it is | 38 MB |
 | Linux .deb/.rpm | nothing | the package manager owns the files | none |
 
 - **Disk budget:** only one previous copy. It is replaced by each update and removed 30 days after the update, or at once with "Remove the previous version" in Settings or `linker update rollback --forget`. When the disk has less than about 3× its size free, Linker doesn't keep it and says so in the update's result.
@@ -79,7 +79,7 @@ So today the old copy is deleted right after the swap. A bad update can only be 
 - **What it does:** the same install path as an update, with the kept copy as the file:
   - **macOS:** `InstallMac` gains a variant that takes a `.app` instead of a DMG. It runs the same `codesign --verify` and `spctl --assess` checks and the bundle ID check, then the same swap script. The current bundle becomes the new "previous", so going back can itself be undone.
   - **Windows:** `InstallWindows(previous.exe)` as now. It needs a kept exe that understands `FinishUpdateArg`, which every version since #242 does. A previous copy older than that isn't kept, so the button doesn't show.
-  - **AppImage:** `InstallAppImage` from `previous/`.
+  - **AppImage:** `InstallAppImage` from `previous.noindex/`.
   - **.deb/.rpm:** no button. Settings links to the previous version's release page and names the command (`sudo apt install ./Linker_v0.7.23_linux_amd64.deb`).
 - **Checking the copy:** the kept copy's SHA-256 must match `previous.json`. A copy that fails is removed, and Linker says the previous version is no longer available.
 - **No reminders after going back:** Linker records the newer version as `UpdateDismissed`, so the person isn't reminded of it again. A later release still shows up.
@@ -125,7 +125,7 @@ In CI, on all three systems:
   - The pre-update backup is made.
   - No previous copy: `not_found`.
   - Low disk: nothing is kept, and the result says why.
-- `InstallAppImage` and the Windows `swapExe` keep the previous file. Both are testable with temp files, as `install_linux_test.go` and `install_windows_test.go` do now. The macOS script keeps `Linker.app.old` in `previous/`, checked by running the generated `install.sh` on fake bundles in a temp dir on the macOS runner.
+- `InstallAppImage` and the Windows `swapExe` keep the previous file. Both are testable with temp files, as `install_linux_test.go` and `install_windows_test.go` do now. The macOS script keeps `Linker.app.old` as `previous.noindex/Linker.app.previous`, checked by running the generated `install.sh` on fake bundles on every system (`TestMacInstallScript`).
 - `internal/integration`: `linker update rollback --dry-run` end to end against the fake GitHub, and the CLI schema.
 - `ui-smoke`: the Settings channel switch, the "Go back" button with and without a previous copy, and the profile choice.
 
