@@ -270,6 +270,7 @@ rules:
 
   englishCounts();
   const browser = await chromium.launch({ args: ["--no-proxy-server"] });
+  tolerateGoneRequests(browser);
   const started = Date.now();
   try {
     if (WEB) {
@@ -405,6 +406,36 @@ function watch(page, where) {
     if (r.status() >= 500) problems.push(`HTTP ${r.status()}: ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
   return problems;
+}
+
+// tolerateGoneRequests: a stub that first asks the daemon (route.fetch) may
+// still wait for it when its page reloads, closes or drops the stub. Its
+// request is gone then, and answering it throws outside every step, which
+// would end the whole run. Any other error in a stub still does.
+const GONE = /Route is already handled|Request context disposed|response has been disposed|has been closed/;
+function tolerateGoneRequests(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const ctx = await newContext(options);
+    ctx.on("page", (page) => {
+      const wrapped = new WeakMap(); // stub -> what is registered for it
+      const route = page.route.bind(page);
+      const unroute = page.unroute.bind(page);
+      page.route = (url, stub, opts) => {
+        const run = async (...args) => {
+          try {
+            await stub(...args);
+          } catch (e) {
+            if (!GONE.test(String(e?.message))) throw e;
+          }
+        };
+        wrapped.set(stub, run);
+        return route(url, run, opts);
+      };
+      page.unroute = (url, stub) => unroute(url, stub && (wrapped.get(stub) ?? stub));
+    });
+    return ctx;
+  };
 }
 
 async function newPage(browser, base, theme, width, where) {
