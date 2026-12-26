@@ -98,6 +98,7 @@ import dev.linker.android.Delay
 import dev.linker.android.Quality
 import dev.linker.android.R
 import dev.linker.android.cutMiddle
+import dev.linker.android.delayFailure
 import dev.linker.android.qualityOf
 
 // The desktop's building blocks (web/src/index.css @layer components,
@@ -702,7 +703,7 @@ fun LinkerDialog(
     )
 }
 
-/** A line's latency, in the desktop's colours and tabular figures; "not tested" or why it failed. */
+/** A line's latency, in the desktop's colours and tabular figures; "not tested", or "timed out" and the like ([DelayCause] says why). */
 @Composable
 internal fun DelayText(d: Delay?, colored: Boolean = true) {
     // Next to signal bars the bars carry the colour and the number stays
@@ -711,7 +712,7 @@ internal fun DelayText(d: Delay?, colored: Boolean = true) {
     val style = MaterialTheme.typography.bodySmall.merge(Numeric)
     when {
         d == null -> Text(stringResource(R.string.lines_not_tested), style = style, color = c.muted.copy(alpha = 0.8f))
-        d.error != null -> Text(stringResource(R.string.quality_down), style = style, color = c.bad)
+        d.error != null -> Text(stringResource(delayFailure(d)!!.label), style = style, color = c.bad)
         d.ms != null -> Text(
             stringResource(R.string.latency_ms, d.ms.toString()),
             style = style.copy(fontWeight = FontWeight.Medium),
@@ -721,6 +722,15 @@ internal fun DelayText(d: Delay?, colored: Boolean = true) {
             },
         )
     }
+}
+
+/** Why a line failed its latency test, on a line of its own; nothing when it did not or "timed out" says it all. */
+@Composable
+internal fun DelayCause(d: Delay?) {
+    val f = delayFailure(d) ?: return
+    val style = MaterialTheme.typography.bodySmall
+    f.cause?.let { Text(stringResource(it), style = style, color = linkerColors.bad) }
+    f.raw?.let { Text(it, style = style, color = linkerColors.bad, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 /**

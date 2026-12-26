@@ -913,6 +913,8 @@ adb shell wm density 480
 if start_with "$T/p10.yaml" && python3 "$HERE/ui.py" tap Lines && wait_has "Test speed"; then
 	python3 "$HERE/ui.py" tap "Test speed" && sleep 12
 	shot 20-failed-lines-en
+	python3 "$HERE/ui.py" has "TLS handshake failed" && ok "Lines: a failed test says why (TLS)" || bad "Lines: a failed test does not say why (TLS)"
+	python3 "$HERE/ui.py" has "Connection refused" && ok "Lines: a failed test says why (refused)" || bad "Lines: a failed test does not say why (refused)"
 	night yes; shot 20-failed-lines-en-dark; night no
 	if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap Cards && sleep 2; then
 		shot 20-failed-cards-en

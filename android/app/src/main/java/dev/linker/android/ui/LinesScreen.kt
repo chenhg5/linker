@@ -547,6 +547,7 @@ private fun LineItem(
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (tag != null) CurrentTag(tag)
                 }
+                DelayCause(delay)
             }
             SignalBars(delay)
             DelayText(delay, colored = false)
@@ -577,6 +578,7 @@ private fun LineCard(r: LineRow, delay: Delay?, tag: String?, highlight: Boolean
             }
             Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
             Text(r.place, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DelayCause(delay)
             if (tag != null) CurrentTag(tag)
         }
     }
