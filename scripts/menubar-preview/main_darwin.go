@@ -31,7 +31,10 @@ static NSBitmapImageRep *bitmap(CGFloat w, CGFloat h, int scale) {
 // The one line as the button shows it: the glyph, if any, then the title in
 // steadyTitle's font (traytitle_darwin.go).
 static NSImage *one_line_image(NSImage *icon, NSString *title) {
-	NSFont *font = [NSFont monospacedSystemFontOfSize:[NSFont menuBarFontOfSize:0].pointSize - 1 weight:NSFontWeightRegular];
+	static NSFont *font; // looked up once, like linker_speed_font
+	for (int i = 0; font == nil && i < 100; i++) {
+		font = [[NSFont monospacedSystemFontOfSize:[NSFont menuBarFontOfSize:0].pointSize - 1 weight:NSFontWeightRegular] retain];
+	}
 	NSDictionary *attrs = @{NSFontAttributeName : font, NSForegroundColorAttributeName : [NSColor blackColor]};
 	NSSize s = [title sizeWithAttributes:attrs];
 	CGFloat left = icon == nil ? 0 : 22;
@@ -102,6 +105,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime"
 	"time"
 	"unsafe"
 
@@ -144,6 +148,7 @@ func cstr(s string) *C.char {
 }
 
 func main() {
+	runtime.LockOSThread() // AppKit is used from one thread, as in the app
 	out := flag.String("out", ".", "folder for the PNGs")
 	iconPath := flag.String("icon", "cmd/linker-app/build/tray-template.png", "the menu bar glyph")
 	flag.Parse()
