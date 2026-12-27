@@ -70,7 +70,8 @@ static bool render(const char *out, const char *icon, const char *title, const c
 		[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:bar]];
 		[(dark ? [NSColor colorWithCalibratedWhite:0.16 alpha:1] : [NSColor colorWithCalibratedWhite:0.93 alpha:1]) set];
 		NSRectFill(NSMakeRect(0, 0, w + 2 * pad, h));
-		[shape drawInRect:NSMakeRect(pad, 1, w, 22)];
+		// Over the bar: drawInRect: alone copies the clear parts too.
+		[shape drawInRect:NSMakeRect(pad, 1, w, 22) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:NO hints:nil];
 		[NSGraphicsContext restoreGraphicsState];
 		NSData *png = [bar representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 		return [png writeToFile:[NSString stringWithUTF8String:out] atomically:YES];
