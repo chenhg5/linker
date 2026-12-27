@@ -1,0 +1,21 @@
+name: Menu bar preview (scratch, not for merge)
+on:
+  push:
+    branches: [claude/menubar-preview-run]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: sh scripts/go-retry.sh modules
+      - name: The app's own code compiles
+        run: go vet -tags "with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp,with_xhttp" ./cmd/linker-app
+      - run: mkdir -p out && go run ./scripts/menubar-preview --out out
+      - uses: actions/upload-artifact@v4
+        with: {name: menubar-preview, path: out}
