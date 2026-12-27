@@ -9,15 +9,26 @@
 #import <AppKit/AppKit.h>
 
 // linker_speed_font is small enough for two lines in the menu bar's 22 pt.
+// It is looked up once and kept: looking it up for every redraw came back
+// empty now and then (seen in scripts/menubar-preview), and AppKit throws on
+// a missing font. Call it on one thread.
 static inline NSFont *linker_speed_font(void) {
-	return [NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium];
+	static NSFont *font;
+	if (font == nil) {
+		font = [NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium];
+		if (font == nil) font = [NSFont userFixedPitchFontOfSize:9];
+		[font retain];
+	}
+	return font;
 }
 
 // linker_speed_image is icon (a square as high as the menu bar) followed by
-// the two lines. up and down always have the same number of characters
-// (traymenu), so the image keeps its width. It is autoreleased.
+// the two lines, or nil without a font. up and down always have the same
+// number of characters (traymenu), so the image keeps its width. It is
+// autoreleased.
 static inline NSImage *linker_speed_image(NSImage *icon, NSString *up, NSString *down, CGFloat height) {
 	NSFont *font = linker_speed_font();
+	if (font == nil) return nil;
 	NSDictionary *attrs = @{NSFontAttributeName : font, NSForegroundColorAttributeName : [NSColor blackColor]};
 	CGFloat text = ceil(MAX([up sizeWithAttributes:attrs].width, [down sizeWithAttributes:attrs].width));
 	NSImage *image = [NSImage imageWithSize:NSMakeSize(height + text, height)

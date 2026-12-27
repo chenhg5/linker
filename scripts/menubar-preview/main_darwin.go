@@ -78,9 +78,9 @@ static bool render(const char *out, const char *icon, const char *title, const c
 }
 
 // One redraw as the app does it each second: a new image, drawn at 2x.
-static void redraw(NSImage *icon, const char *up, const char *down) {
+static void redraw(void *icon, const char *up, const char *down) {
 	@autoreleasepool {
-		NSImage *img = linker_speed_image(icon, [NSString stringWithUTF8String:up], [NSString stringWithUTF8String:down], 22);
+		NSImage *img = linker_speed_image((NSImage *)icon, [NSString stringWithUTF8String:up], [NSString stringWithUTF8String:down], 22);
 		NSBitmapImageRep *rep = bitmap(img.size.width, 22, 2);
 		[NSGraphicsContext saveGraphicsState];
 		[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
@@ -146,7 +146,7 @@ func main() {
 	fmt.Printf("width with the icon: one line %.0f pt, two lines %.0f pt; the same at every speed\n", widths[false], widths[true])
 
 	const n = 2000
-	i := C.load_icon(icon)
+	i := unsafe.Pointer(C.load_icon(icon))
 	start := time.Now()
 	for k := range n {
 		m := model(int64(k)<<13, int64(k)<<10, true)

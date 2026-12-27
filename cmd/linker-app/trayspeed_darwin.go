@@ -41,7 +41,9 @@ static bool linker_two_lines(const char *up, const char *down) {
 			linker_glyph = [b.image retain];
 		}
 		NSString *u = [NSString stringWithUTF8String:up], *d = [NSString stringWithUTF8String:down];
-		b.image = linker_speed_image(linker_glyph, u, d, [[NSStatusBar systemStatusBar] thickness]);
+		NSImage *image = linker_speed_image(linker_glyph, u, d, [[NSStatusBar systemStatusBar] thickness]);
+		if (image == nil) return false;
+		b.image = image;
 		// The text is in the image: VoiceOver reads this instead.
 		[b setAccessibilityLabel:[NSString stringWithFormat:@"%@, %@", u, d]];
 		return true;
