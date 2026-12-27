@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,40 @@ func TestMine(t *testing.T) {
 	got = ids([]procInfo{{pid: 10, ppid: 5, start: 1}, {pid: 12, ppid: 1, start: 3}, {pid: 11, ppid: 1, start: 9}})
 	if len(got) != 2 || got[0] != 10 || got[1] != 12 {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// On macOS a web view's processes are launchd's children: only those with
+// the app's owner are its own, not another program's that start meanwhile.
+func TestMineLeavesOutOtherProgramsWebViews(t *testing.T) {
+	if !detachedWeb {
+		t.Skip("macOS only: elsewhere they are the app's children")
+	}
+	web := "com.apple.WebKit.WebContent"
+	m := &meter{root: 10, before: map[int]bool{1: true}, known: map[int]int64{}}
+	got := m.mine([]procInfo{{pid: 10, ppid: 5, owner: 5}, {pid: 11, ppid: 1, owner: 5, name: web}, {pid: 12, ppid: 1, owner: 40, name: web}})
+	if len(got) != 2 || got[1].pid != 11 {
+		t.Errorf("got %v", got)
+	}
+	// Without owners, every one that came up since counts.
+	if got = m.mine([]procInfo{{pid: 10, ppid: 5}, {pid: 11, ppid: 1, name: web}, {pid: 12, ppid: 1, name: web}}); len(got) != 3 {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestWaitFree(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	closed := make(chan struct{})
+	go func() { time.Sleep(200 * time.Millisecond); close(closed); l.Close() }()
+	waitFree(10*time.Second, addr)
+	select {
+	case <-closed:
+	default:
+		t.Error("returned while the port was still taken")
 	}
 }
 
