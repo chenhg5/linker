@@ -77,6 +77,18 @@ static bool render(const char *out, const char *icon, const char *title, const c
 	}
 }
 
+// Scratch: how often a fresh lookup of the font fails, with and without
+// somebody holding it.
+static int missing_fonts(int n, bool hold) {
+	NSFont *kept = hold ? [[NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] retain] : nil;
+	int missing = 0;
+	for (int i = 0; i < n; i++) @autoreleasepool {
+		if ([NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] == nil) missing++;
+	}
+	[kept release];
+	return missing;
+}
+
 // One redraw as the app does it each second: a new image, drawn at 2x.
 static void redraw(void *icon, const char *up, const char *down) {
 	@autoreleasepool {
@@ -145,6 +157,7 @@ func main() {
 	}
 	fmt.Printf("width with the icon: one line %.0f pt, two lines %.0f pt; the same at every speed\n", widths[false], widths[true])
 
+	fmt.Printf("font missing in 20000 lookups: %d, while held: %d\n", C.missing_fonts(20000, false), C.missing_fonts(20000, true))
 	const n = 2000
 	i := unsafe.Pointer(C.load_icon(icon))
 	start := time.Now()
