@@ -89,6 +89,39 @@ static int missing_fonts(int n, bool hold) {
 	return missing;
 }
 
+// Scratch: the first version, which looked the font up for every redraw.
+// Counts the redraws where it came back empty; again: and still did when
+// asked once more. fd: a held font of the same kind.
+static void old_redraws(void *icon, int n, bool hold, int *missing, int *again, int *first) {
+	NSFont *kept = hold ? [[NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] retain] : nil;
+	*missing = *again = 0; *first = -1;
+	for (int i = 0; i < n; i++) @autoreleasepool {
+		NSString *up = [NSString stringWithFormat:@"\u2191 %3d KB/s", i % 1000], *down = [NSString stringWithFormat:@"\u2193 %3d KB/s", (i * 7) % 1000];
+		NSFont *font = [NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium];
+		if (font == nil) {
+			(*missing)++;
+			if (*first < 0) *first = i;
+			if ([NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] == nil) (*again)++;
+			continue;
+		}
+		NSDictionary *attrs = @{NSFontAttributeName : font, NSForegroundColorAttributeName : [NSColor blackColor]};
+		CGFloat text = ceil(MAX([up sizeWithAttributes:attrs].width, [down sizeWithAttributes:attrs].width));
+		NSImage *img = [NSImage imageWithSize:NSMakeSize(22 + text, 22) flipped:NO drawingHandler:^BOOL(NSRect r) {
+			[(NSImage *)icon drawInRect:NSMakeRect(0, 0, 22, 22)];
+			[down drawAtPoint:NSMakePoint(22, 1 + font.descender) withAttributes:attrs];
+			[up drawAtPoint:NSMakePoint(22, 11 + font.descender) withAttributes:attrs];
+			return YES;
+		}];
+		[img setTemplate:YES];
+		NSBitmapImageRep *rep = bitmap(img.size.width, 22, 2);
+		[NSGraphicsContext saveGraphicsState];
+		[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
+		[img drawInRect:NSMakeRect(0, 0, img.size.width, 22)];
+		[NSGraphicsContext restoreGraphicsState];
+	}
+	[kept release];
+}
+
 // One redraw as the app does it each second: a new image, drawn at 2x.
 static void redraw(void *icon, const char *up, const char *down) {
 	@autoreleasepool {
@@ -158,7 +191,14 @@ func main() {
 	fmt.Printf("width with the icon: one line %.0f pt, two lines %.0f pt; the same at every speed\n", widths[false], widths[true])
 
 	fmt.Printf("font missing in 20000 lookups: %d, while held: %d\n", C.missing_fonts(20000, false), C.missing_fonts(20000, true))
-	const n = 2000
+	for round := range 5 {
+		for _, hold := range []bool{false, true} {
+			var missing, again, first C.int
+			C.old_redraws(unsafe.Pointer(C.load_icon(icon)), 5000, C.bool(hold), &missing, &again, &first)
+			fmt.Printf("round %d, a font per redraw, one held %v: missing %d of 5000 (first %d), missing again %d\n", round, hold, missing, first, again)
+		}
+	}
+	const n = 50000
 	i := unsafe.Pointer(C.load_icon(icon))
 	start := time.Now()
 	for k := range n {
