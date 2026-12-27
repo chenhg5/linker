@@ -115,6 +115,13 @@ const KEYS = {
   "net.ms": "latency_ms",
   "home.all": "all",
   "loc.subtitle": "lines_subtitle",
+  "loc.switched": "loc_switched",
+  "loc.undone": "loc_undone",
+  "loc.undoStale": "loc_undo_stale",
+  "ovr.undo": "undo",
+  "phone.subBack": "phone_sub_back",
+  "phone.subUndoFailed": "phone_sub_undo_failed",
+  "phone.undoChanged": "phone_undo_changed",
   "loc.test": "lines_test",
   "loc.search": "lines_search",
   "loc.sortDefault": "lines_sort_default",
@@ -206,6 +213,8 @@ const KEYS = {
   "sub.addTitle": "sub_add_title",
   "sub.name": "sub_name",
   "sub.namePlaceholder": "sub_name_placeholder",
+  "sub.nameOptional": "sub_name_optional",
+  "sub.defaultName": "sub_default_name",
   "sub.url": "sub_url",
   "sub.addUpdate": "sub_add_update",
   "sub.never": "sub_never",
@@ -448,6 +457,12 @@ for (const k of Object.keys(enWords)) {
     KEYS[k] = resName(k);
     continue;
   }
+  // Known problems (Problem.kt), named by code: reason.core.not_running is
+  // reason_core_not_running. Those with a plural part stay Linker's words.
+  if (/^reason\.(sub|core|group|node|rulelist|profile)\./.test(k) && !/, plural/.test(enWords[k])) {
+    KEYS[k] = resName(k);
+    continue;
+  }
   if (!(k.startsWith("asst.") || k.startsWith("reason.assistant.") || k.startsWith("chg.assistant."))) continue;
   if (/\{n, plural/.test(enWords[k])) PLURALS[k] = [resName(k), "n"];
   else KEYS[k] = resName(k);
@@ -473,10 +488,11 @@ for (const d of DICTS) {
     xml += `    <string name="${res}" formatted="false">${escape(words[key])}</string>\n`;
   }
   // A proposal card's title (asst.will.*, chg.*) is filled from the
-  // proposal's named arguments: the names, in %1$s, %2$s order, go with it.
+  // proposal's named arguments, a reason (reason.*) from the problem's: the
+  // names, in %1$s, %2$s order, go with it.
   if (d === DICTS[0]) {
     for (const [key, res] of Object.entries(KEYS)) {
-      if ((key.startsWith("asst.will.") || key.startsWith("chg.")) && names(enWords[key]).length) {
+      if ((key.startsWith("asst.will.") || key.startsWith("chg.") || key.startsWith("reason.")) && names(enWords[key]).length) {
         xml += `    <string name="${res}__args" translatable="false">${names(enWords[key]).join(",")}</string>\n`;
       }
     }

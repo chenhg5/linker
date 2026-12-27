@@ -330,6 +330,8 @@ jobs:
       - name: Download the Go modules (retried)
         shell: bash
         run: sh scripts/go-retry.sh modules
+      - name: nftables (the kill switch checks)
+        run: command -v nft || { sudo apt-get update && sudo apt-get install -y nftables; }
       - name: Enhanced mode end to end
         run: make tun-e2e TUN_E2E_DIR="$RUNNER_TEMP/tun-e2e"
       - name: Make logs readable
@@ -444,7 +446,7 @@ jobs:
         run: sh scripts/go-retry.sh modules
       - name: Build Linker.app
         run: make app
-      - name: Menu bar speed, on one line and on two (PNGs, width and cost)
+      - name: Menu bar item in every style (PNGs, width and cost)
         run: |
           mkdir -p "$RUNNER_TEMP/menubar"
           go run ./scripts/menubar-preview --out "$RUNNER_TEMP/menubar"

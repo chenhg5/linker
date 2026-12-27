@@ -83,12 +83,12 @@ func TestHideDockIconSetting(t *testing.T) {
 	}
 }
 
-// The two-line menu bar speed: only in the app on macOS, one line until
-// chosen, kept, and apart from the speed's own switch.
-func TestMenuBarSpeedTwoLinesSetting(t *testing.T) {
+// The menu bar's style: only in the app on macOS, icon and speed on two lines
+// until chosen, kept, and one choice with the older speed switch.
+func TestMenuBarStyleSetting(t *testing.T) {
 	old := dockOS
 	t.Cleanup(func() { dockOS = old })
-	dockOS = true
+	const app = "/Applications/Linker.app/Contents/MacOS/linker-app"
 	home := t.TempDir()
 	open := func(app string) *Service {
 		s, err := New(Config{Home: home, Core: nopCore{}, SystemProxy: nopProxy{}, AppExe: app})
@@ -97,27 +97,64 @@ func TestMenuBarSpeedTwoLinesSetting(t *testing.T) {
 		}
 		return s
 	}
-	const app = "/Applications/Linker.app/Contents/MacOS/linker-app"
-	s := open(app)
-	if v := s.Settings().MenuBarSpeedTwoLines; v == nil || *v || s.MenuBarSpeedTwoLines() {
-		t.Fatalf("default = %v, want one line", v)
+	want := func(when string, s *Service, style string, lines int) {
+		t.Helper()
+		got, n := s.MenuBar()
+		set := s.Settings()
+		if got != style || n != lines || *set.MenuBarStyle != style || *set.MenuBarSpeedLines != lines || *set.MenuBarSpeed != (style != api.MenuBarIcon) {
+			t.Fatalf("%s: %s on %d; settings %s, %d, speed %v; want %s on %d", when, got, n, *set.MenuBarStyle, *set.MenuBarSpeedLines, *set.MenuBarSpeed, style, lines)
+		}
 	}
-	on := true
-	if _, err := s.PatchSettings(api.SettingsPatch{MenuBarSpeedTwoLines: &on, DryRun: true}); err != nil || s.MenuBarSpeedTwoLines() {
-		t.Fatalf("dry run: %v, %v", err, s.MenuBarSpeedTwoLines())
+	patch := func(s *Service, p api.SettingsPatch) {
+		t.Helper()
+		if _, err := s.PatchSettings(p); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := s.PatchSettings(api.SettingsPatch{MenuBarSpeedTwoLines: &on}); err != nil || !s.MenuBarSpeedTwoLines() || !s.MenuBarSpeed() {
-		t.Fatalf("on: %v, two lines %v, speed %v", err, s.MenuBarSpeedTwoLines(), s.MenuBarSpeed())
-	}
-	if !open(app).MenuBarSpeedTwoLines() {
-		t.Fatal("the choice did not stick")
-	}
-	if _, err := open("").PatchSettings(api.SettingsPatch{MenuBarSpeedTwoLines: &on}); err == nil || open("").Settings().MenuBarSpeedTwoLines != nil {
-		t.Fatal("outside the app: offered or accepted")
-	}
+	on, off, one, three := true, false, 1, 3
+	icon, only, odd := api.MenuBarIcon, api.MenuBarSpeedOnly, "logo"
+
+	// Someone who had turned the speed off before there were styles.
 	dockOS = false
-	s = open("/usr/lib/linker/linker-app")
-	if _, err := s.PatchSettings(api.SettingsPatch{MenuBarSpeedTwoLines: &on}); err == nil || s.Settings().MenuBarSpeedTwoLines != nil || s.MenuBarSpeedTwoLines() {
-		t.Fatal("not macOS: offered, accepted or used")
+	patch(open(app), api.SettingsPatch{MenuBarSpeed: &off})
+	dockOS = true
+	want("speed was off", open(app), api.MenuBarIcon, 2)
+	patch(open(app), api.SettingsPatch{MenuBarSpeed: &on})
+	s := open(app)
+	want("default", s, api.MenuBarIconSpeed, 2)
+
+	patch(s, api.SettingsPatch{MenuBarStyle: &only, MenuBarSpeedLines: &one, DryRun: true})
+	want("dry run", s, api.MenuBarIconSpeed, 2)
+	patch(s, api.SettingsPatch{MenuBarStyle: &only, MenuBarSpeedLines: &one})
+	want("speed only", open(app), api.MenuBarSpeedOnly, 1)
+	patch(s, api.SettingsPatch{MenuBarStyle: &icon})
+	want("icon", s, api.MenuBarIcon, 1)
+
+	// An older client sends everything back with its switch changed.
+	set := s.Settings()
+	set.MenuBarSpeed, set.LaunchAtLogin = &on, nil
+	if _, err := s.SetSettings(set); err != nil {
+		t.Fatal(err)
 	}
+	want("older client", s, api.MenuBarIconSpeed, 1)
+
+	for _, bad := range []api.SettingsPatch{{MenuBarStyle: &odd}, {MenuBarSpeedLines: &three}} {
+		if _, err := s.PatchSettings(bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	refused := func(where string, s *Service) {
+		t.Helper()
+		if set := s.Settings(); set.MenuBarStyle != nil || set.MenuBarSpeedLines != nil {
+			t.Fatalf("%s: offered", where)
+		}
+		for _, p := range []api.SettingsPatch{{MenuBarStyle: &icon}, {MenuBarSpeedLines: &one}} {
+			if _, err := s.PatchSettings(p); err == nil {
+				t.Fatalf("%s: accepted", where)
+			}
+		}
+	}
+	refused("outside the app", open(""))
+	dockOS = false
+	refused("not macOS", open(app))
 }

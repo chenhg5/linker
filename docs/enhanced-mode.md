@@ -288,4 +288,15 @@ filesystem sandbox. Windows core activation remains disabled.
 - Turning it off works even when the profile no longer builds (a hand edit, a rule set gone): the setting is saved, and the core, which cannot be reloaded without it, stops (system proxy off, DNS put back); fix the profile (`linker profile check`), then start Linker again. The same holds for turning IPv6 and LAN access off.
 - The system proxy setting is independent: with both on, browsers use the proxy port and everything else goes through the interface.
 
+## Kill switch (macOS and Linux)
+
+Off by default. Settings › Advanced › Enhanced mode › **Kill switch** (`linker settings set --tun-kill-switch`, profile `tun_kill_switch: true`). While enhanced mode is on, nothing leaves the computer outside Linker, even when Linker stops working: its core crashes, fails to start, or the computer restarts before Linker is back. Without it, enhanced mode's routes go away with the core and apps reach the internet directly until Linker returns.
+
+- **What still works.** Loopback, the local network (private, link-local and multicast addresses, so printers, file shares and the router's page), DHCP, enhanced mode's own interface, and Linker itself. DNS (port 53) is Linker's alone: other apps reach the local network but not a DNS server on it. Linker is told apart by the Helper's service (its cgroup) on Linux and by the user root on macOS. On macOS root is unrestricted only while the core runs or is starting (at most a minute); while the block holds without a running core, root gets the local network and DNS only.
+- **When it holds.** It is armed while enhanced mode, the setting and Linker are all on. A crash, a failed start or a restart of the Helper or the computer keeps it: the Helper restores it when it starts, before the core. Settings shows "Blocking now" while it holds with the core down.
+- **How to get out.** Deliberate acts lift it: turning the kill switch off, turning enhanced mode off, turning Linker off (`linker core stop`), quitting Linker, or uninstalling the Helper (`linker helper uninstall`). An update that hands the core to the Helper keeps it.
+- **Wi-Fi sign-in pages.** A hotel's or an airport's sign-in page can't open while it blocks. Turn the kill switch off, sign in, then turn it on again.
+- **macOS 13 and later, Helper in the app bundle.** Deleting Linker.app does not run an uninstaller: if the block was holding, it lasts until the Mac restarts (the rules live in memory; nothing brings them back without the Helper). Turn the kill switch off before you delete Linker.
+- **How.** A Helper running as root installs the rules: an `nftables` table `linker_killswitch_<helper label>` (an output chain whose policy is drop; the `nft` command must be installed) on Linux, a `pf` anchor `com.apple/linker.killswitch.<helper label>` on macOS (pf is enabled with a reference the Helper releases when it lifts the block). Traffic forwarded for other devices (gateway mode) is not covered. Windows comes later.
+
 See [Tunnel and route audit](network-audit.md) for read-only inspection, planned changes, optional Tailscale bypass, recovery records and verification limits.

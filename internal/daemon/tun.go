@@ -110,6 +110,8 @@ func (s *Service) InstallHelper() error {
 			s.event("start", "Linker Helper installed and answering")
 			s.mu.Lock()
 			defer s.mu.Unlock()
+			// A new Helper may bring the kill switch an old one lacked.
+			defer s.syncKillSwitchLocked()
 			return s.reconnectAfterHelperLocked(wasRunning)
 		}
 		time.Sleep(300 * time.Millisecond)

@@ -1,8 +1,8 @@
 //go:build darwin && cgo
 
-// Command menubar-preview renders the menu bar speed as the app draws it, on
-// one line and on two, on a light and a dark menu bar at 1x and 2x, and
-// measures what a redraw costs. It draws into bitmaps: nothing appears on
+// Command menubar-preview renders the menu bar item as the app draws it, in
+// each style, with the speed on one line and on two, and dimmed, on a light
+// and a dark menu bar at 1x and 2x, and measures what a redraw costs. It draws into bitmaps: nothing appears on
 // the screen and no permission is needed.
 //
 //	go run ./scripts/menubar-preview --out DIR
@@ -28,34 +28,39 @@ static NSBitmapImageRep *bitmap(CGFloat w, CGFloat h, int scale) {
 	return rep;
 }
 
-// The one line as the button shows it: the glyph, then the title in
+// The one line as the button shows it: the glyph, if any, then the title in
 // steadyTitle's font (traytitle_darwin.go).
 static NSImage *one_line_image(NSImage *icon, NSString *title) {
 	NSFont *font = [NSFont monospacedSystemFontOfSize:[NSFont menuBarFontOfSize:0].pointSize - 1 weight:NSFontWeightRegular];
 	NSDictionary *attrs = @{NSFontAttributeName : font, NSForegroundColorAttributeName : [NSColor blackColor]};
 	NSSize s = [title sizeWithAttributes:attrs];
-	return [NSImage imageWithSize:NSMakeSize(22 + ceil(s.width), 22) flipped:NO drawingHandler:^BOOL(NSRect r) {
+	CGFloat left = icon == nil ? 0 : 22;
+	return [NSImage imageWithSize:NSMakeSize(left + ceil(s.width), 22) flipped:NO drawingHandler:^BOOL(NSRect r) {
 		[icon drawInRect:NSMakeRect(0, 0, 22, 22)];
-		[title drawAtPoint:NSMakePoint(22, (22 - s.height) / 2) withAttributes:attrs];
+		[title drawAtPoint:NSMakePoint(left, (22 - s.height) / 2) withAttributes:attrs];
 		return YES;
 	}];
 }
 
-static double image_width(const char *icon, const char *title, const char *up, const char *down) {
+// item is what the button holds for a traymenu.Model: title or up and down
+// may be nil.
+static NSImage *item(const char *path, bool icon, bool dim, const char *title, const char *up, const char *down) {
+	NSImage *i = icon ? [load_icon(path) autorelease] : nil;
+	if (title != NULL) return one_line_image(i, [NSString stringWithUTF8String:title]);
+	return linker_bar_image(i, dim, up == NULL ? nil : [NSString stringWithUTF8String:up], down == NULL ? nil : [NSString stringWithUTF8String:down], 22);
+}
+
+static double item_width(const char *path, bool icon, bool dim, const char *title, const char *up, const char *down) {
 	@autoreleasepool {
-		NSImage *i = [load_icon(icon) autorelease];
-		if (title != NULL) return one_line_image(i, [NSString stringWithUTF8String:title]).size.width;
-		return linker_speed_image(i, [NSString stringWithUTF8String:up], [NSString stringWithUTF8String:down], 22).size.width;
+		return item(path, icon, dim, title, up, down).size.width;
 	}
 }
 
-// Draws one of the two on a piece of menu bar, coloured as macOS colours a
+// Draws the item on a piece of menu bar, coloured as macOS colours a
 // template image there, and writes a PNG.
-static bool render(const char *out, const char *icon, const char *title, const char *up, const char *down, bool dark, int scale) {
+static bool render(const char *out, const char *path, bool icon, bool dim, const char *title, const char *up, const char *down, bool dark, int scale) {
 	@autoreleasepool {
-		NSImage *i = [load_icon(icon) autorelease];
-		NSImage *img = title != NULL ? one_line_image(i, [NSString stringWithUTF8String:title])
-			: linker_speed_image(i, [NSString stringWithUTF8String:up], [NSString stringWithUTF8String:down], 22);
+		NSImage *img = item(path, icon, dim, title, up, down);
 		CGFloat w = img.size.width, pad = 10, h = 24;
 		// The template's shape in the menu bar's colour.
 		NSBitmapImageRep *shape = bitmap(w, 22, scale);
@@ -126,7 +131,7 @@ static void old_redraws(void *icon, int n, bool hold, int *missing, int *again, 
 // One redraw as the app does it each second: a new image, drawn at 2x.
 static void redraw(void *icon, const char *up, const char *down) {
 	@autoreleasepool {
-		NSImage *img = linker_speed_image((NSImage *)icon, [NSString stringWithUTF8String:up], [NSString stringWithUTF8String:down], 22);
+		NSImage *img = linker_bar_image((NSImage *)icon, false, [NSString stringWithUTF8String:up], [NSString stringWithUTF8String:down], 22);
 		NSBitmapImageRep *rep = bitmap(img.size.width, 22, 2);
 		[NSGraphicsContext saveGraphicsState];
 		[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
@@ -150,72 +155,78 @@ import (
 )
 
 // model is what the menu bar shows at these speeds.
-func model(down, up int64, two bool) traymenu.Model {
-	return traymenu.Build(traymenu.Input{Status: api.Status{Running: true}, Traffic: api.Traffic{DownBPS: down, UpBPS: up},
-		ShowSpeed: true, TwoLines: two, GOOS: "darwin", Name: "Linker"})
+func model(st style, down, up int64) traymenu.Model {
+	status := api.Status{Running: true, Capture: api.CaptureSystemProxy}
+	if st.idle {
+		status.Capture = api.CaptureNone
+	}
+	return traymenu.Build(traymenu.Input{Status: status, Traffic: api.Traffic{DownBPS: down, UpBPS: up},
+		Style: st.style, Lines: st.lines, GOOS: "darwin", Name: "Linker"})
 }
 
-// strs are m's texts for C: the title, or nil and the two lines.
-func strs(m traymenu.Model) (title, up, down *C.char) {
-	if m.Title != "" {
-		return C.CString(m.Title), nil, nil
+type style struct {
+	name  string // in the file names
+	style string // api.MenuBarStyles
+	lines int
+	idle  bool // nothing goes through Linker
+}
+
+var styles = []style{
+	{"icon", api.MenuBarIcon, 2, false},
+	{"icon-speed-2", api.MenuBarIconSpeed, 2, false},
+	{"icon-speed-1", api.MenuBarIconSpeed, 1, false},
+	{"speed-2", api.MenuBarSpeedOnly, 2, false},
+	{"speed-1", api.MenuBarSpeedOnly, 1, false},
+	{"dimmed", api.MenuBarSpeedOnly, 2, true},
+}
+
+// cstr is s for C, nil when empty. The few kept here are never freed.
+func cstr(s string) *C.char {
+	if s == "" {
+		return nil
 	}
-	return nil, C.CString(m.Lines[0]), C.CString(m.Lines[1])
+	return C.CString(s)
 }
 
 func main() {
 	out := flag.String("out", ".", "folder for the PNGs")
 	iconPath := flag.String("icon", "cmd/linker-app/build/tray-template.png", "the menu bar glyph")
 	flag.Parse()
-	icon := C.CString(*iconPath)
+	path := C.CString(*iconPath)
 
 	speeds := map[string][2]int64{"idle": {0, 0}, "busy": {2200 << 10, 81 << 10}, "fast": {118 << 20, 12 << 20}}
-	widths := map[bool]float64{}
-	for name, s := range speeds {
-		for _, two := range []bool{false, true} {
-			title, up, down := strs(model(s[0], s[1], two))
-			w := float64(C.image_width(icon, title, up, down))
-			if old, ok := widths[two]; ok && old != w {
-				log.Fatalf("two lines %v: %s is %v pt wide, another speed %v: the icon would move", two, name, w, old)
+	for _, st := range styles {
+		width := -1.0
+		for name, s := range speeds {
+			m := model(st, s[0], s[1])
+			icon, dim, title, up, down := C.bool(!m.Bar.NoIcon), C.bool(m.Bar.Dim), cstr(m.Title), cstr(m.Bar.Lines[0]), cstr(m.Bar.Lines[1])
+			w := float64(C.item_width(path, icon, dim, title, up, down))
+			if width >= 0 && width != w {
+				log.Fatalf("%s: %s is %v pt wide, another speed %v: the item would move", st.name, name, w, width)
 			}
-			widths[two] = w
-			for _, dark := range []bool{false, true} {
+			width = w
+			for _, theme := range []string{"light", "dark"} {
 				for _, scale := range []int{1, 2} {
-					file := fmt.Sprintf("%s-%s-%s-%dx.png", name, pick(two, "two", "one"), pick(dark, "dark", "light"), scale)
-					if !C.render(C.CString(filepath.Join(*out, file)), icon, title, up, down, C.bool(dark), C.int(scale)) {
+					file := fmt.Sprintf("%s-%s-%s-%dx.png", st.name, name, theme, scale)
+					if !C.render(C.CString(filepath.Join(*out, file)), path, icon, dim, title, up, down, C.bool(theme == "dark"), C.int(scale)) {
 						log.Fatalf("cannot write %s", file)
 					}
 				}
 			}
 		}
+		fmt.Printf("%-12s %3.0f pt wide at every speed\n", st.name, width)
 	}
-	fmt.Printf("width with the icon: one line %.0f pt, two lines %.0f pt; the same at every speed\n", widths[false], widths[true])
 
-	fmt.Printf("font missing in 20000 lookups: %d, while held: %d\n", C.missing_fonts(20000, false), C.missing_fonts(20000, true))
-	for round := range 5 {
-		for _, hold := range []bool{false, true} {
-			var missing, again, first C.int
-			C.old_redraws(unsafe.Pointer(C.load_icon(icon)), 5000, C.bool(hold), &missing, &again, &first)
-			fmt.Printf("round %d, a font per redraw, one held %v: missing %d of 5000 (first %d), missing again %d\n", round, hold, missing, first, again)
-		}
-	}
-	const n = 50000
-	i := unsafe.Pointer(C.load_icon(icon))
+	const n = 2000
+	i := unsafe.Pointer(C.load_icon(path))
 	start := time.Now()
 	for k := range n {
-		m := model(int64(k)<<13, int64(k)<<10, true)
-		up, down := C.CString(m.Lines[0]), C.CString(m.Lines[1])
+		m := model(styles[1], int64(k)<<13, int64(k)<<10)
+		up, down := C.CString(m.Bar.Lines[0]), C.CString(m.Bar.Lines[1])
 		C.redraw(i, up, down)
 		C.free(unsafe.Pointer(up))
 		C.free(unsafe.Pointer(down))
 	}
 	each := time.Since(start) / n
 	fmt.Printf("one redraw: %v, %.4f%% of a CPU at one a second\n", each.Round(time.Microsecond), each.Seconds()*100)
-}
-
-func pick(b bool, yes, no string) string {
-	if b {
-		return yes
-	}
-	return no
 }

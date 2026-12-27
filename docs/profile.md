@@ -21,6 +21,7 @@ ipv6: false                      # optional: IPv4 only; public IPv6 refused (abs
 tun_stack: gvisor                # optional: enhanced mode's stack: system, gvisor, mixed (absent: mixed)
 tun_mtu: 1500                    # optional: enhanced mode's MTU, 1280-9000 (absent: the core's default)
 tun_strict_route: false          # optional: absent or true keeps strict routing (off only to debug)
+tun_kill_switch: true            # optional: macOS, Linux: nothing leaves outside Linker while enhanced mode is on (absent: off)
 fake_ip_filter: ["+.corp.example", "time.apple.com", "geosite:apple"]  # optional: real answers while Fake IP is on
 test_url: https://www.gstatic.com/generate_204
 
@@ -956,6 +957,27 @@ policy was a node or group the configuration does not have uses the main rules;
 configuration's listeners (`--override listeners`) leaves out those on this
 computer's own ports. Listen addresses and LAN access are never taken from
 another configuration: its ports are rarely right for this computer.
+
+### Your own rules
+
+The rules you added yourself stay too, above the imported ones, so they still win
+(device rules come first, as always). Linker remembers which rules an import
+brought (`imported-rules.json` in its data folder, hashes only); every other rule
+is yours, marked **Mine** on the Rules page and `own` in `linker rule list`. An
+imported rule you edit becomes yours; one you delete comes back with the next
+import. The preview lists your rules with **Keep my rules**, ticked: untick it, or
+use `--keep-rules no`, to take only the configuration's. The final `MATCH` is
+always the configuration's.
+
+What your rules name comes along when the configuration lacks it: a group of yours
+(with the members that still exist), a rule list, a sub-rule table. A rule to the
+main group follows to the configuration's main group. A rule to a line, group or
+listener that is gone cannot be kept, and the preview says so.
+
+The first import after updating from a version that did not remember this cannot
+tell your rules from an earlier import's: it lists the rules the configuration does
+not have, unticked, for you to choose (`--keep-rules yes`). So does the first
+import after restoring a backup file.
 
 Before this, a Clash import reset mode, enhanced mode, the test URL and other
 settings to defaults, and dropped the configuration's hosts silently; a Surge

@@ -10,7 +10,7 @@ import { SearchToggle } from "../components/filters";
 import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, PageLoad, Segmented, Switch, useKept, useToast } from "../components/ui";
-import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
+import { EnhancedState, EnhancedSwitch, HelperUpdateButton } from "../components/Enhanced";
 import { PreviousRow, reloadUpdate, UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
 import { accents, chooseAccent, getAccent, getTheme, isAccent, setTheme, type Accent, type Theme } from "../theme";
@@ -499,15 +499,42 @@ export default function Settings() {
               <Switch label={t("set.dock")} on={s.hide_dock_icon} disabled={busy} onChange={(v) => save({ hide_dock_icon: v })} />
             </Row>
           )}
-          {s.menu_bar_speed !== undefined && !server && (
-            <Row find={words.menuSpeed} title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
-              <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />
-            </Row>
-          )}
-          {s.menu_bar_speed && s.menu_bar_speed_two_lines !== undefined && !server && (
-            <Row find={words.menuSpeedLines} title={t("set.menuSpeedLines")} hint={t("set.menuSpeedLines.hint")}>
-              <Switch label={t("set.menuSpeedLines")} on={s.menu_bar_speed_two_lines} disabled={busy} onChange={(v) => save({ menu_bar_speed_two_lines: v })} />
-            </Row>
+          {s.menu_bar_style !== undefined && !server ? (
+            <>
+              <Row find={words.menuSpeed} title={t("set.menuBar")} hint={t("set.menuBar.hint")}>
+                <Segmented
+                  value={s.menu_bar_style}
+                  disabled={busy}
+                  options={[
+                    { value: "icon", label: t("set.menuBar.icon") },
+                    { value: "icon-speed", label: t("set.menuBar.both") },
+                    { value: "speed", label: t("set.menuBar.speed") },
+                  ]}
+                  onChange={(v) => void save({ menu_bar_style: v })}
+                />
+              </Row>
+              {s.menu_bar_style !== "icon" && (
+                <Row find={words.menuSpeedLines} title={t("set.menuLines")} hint={t("set.menuLines.hint")}>
+                  <Segmented
+                    value={s.menu_bar_speed_lines === 1 ? "1" : "2"}
+                    disabled={busy}
+                    options={[
+                      { value: "2", label: t("set.menuLines.two") },
+                      { value: "1", label: t("set.menuLines.one") },
+                    ]}
+                    onChange={(v) => void save({ menu_bar_speed_lines: v === "1" ? 1 : 2 })}
+                  />
+                </Row>
+              )}
+            </>
+          ) : (
+            // Not macOS: only whether the tray icon goes with a speed.
+            s.menu_bar_speed !== undefined &&
+            !server && (
+              <Row find={words.menuSpeed} title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
+                <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />
+              </Row>
+            )
           )}
           {clash?.supported && (
             <Row find={words.links} title={t("link.clash")} hint={t("link.clashHint")}>
@@ -688,6 +715,38 @@ export default function Settings() {
             <Row find={words.strict} title={t("set.tunStrict")} hint={s.tun_strict_route === false ? <span className="text-warn">{t("set.tunStrict.off")}</span> : t("set.tunStrict.hint")}>
               <Switch label={t("set.tunStrict")} on={s.tun_strict_route !== false} disabled={busy} onChange={(v) => save({ tun_strict_route: v })} />
             </Row>
+            {s.tun_kill_switch !== undefined && (
+              <Row
+                anchor="kill-switch"
+                find={words.kill}
+                title={t("set.tunKill")}
+                hint={
+                  s.kill_switch?.blocking ? (
+                    <span className="text-warn">{t("set.tunKill.blocking")}</span>
+                  ) : s.tun_kill_switch && s.kill_switch?.inactive ? (
+                    <span className="text-warn" data-kill-switch-inactive>
+                      {t("set.tunKill.inactive", {
+                        why:
+                          s.kill_switch.inactive === "enhanced_mode_off"
+                            ? t("set.tunKill.why.tun")
+                            : s.kill_switch.inactive === "linker_off"
+                              ? t("set.tunKill.why.off")
+                              : s.kill_switch.error || s.kill_switch.inactive,
+                      })}
+                    </span>
+                  ) : (
+                    t("set.tunKill.hint")
+                  )
+                }
+              >
+                <div className="flex items-center gap-3">
+                  {s.tun_kill_switch && s.kill_switch?.inactive === "helper_outdated" && (
+                    <HelperUpdateButton done={() => api.settings().then(setS, () => {})} />
+                  )}
+                  <Switch label={t("set.tunKill")} on={s.tun_kill_switch} disabled={busy} onChange={(v) => save({ tun_kill_switch: v })} />
+                </div>
+              </Row>
+            )}
             </>
           )}
           </FindSection>

@@ -297,6 +297,7 @@ rules:
     await ruleSets(browser, base, api, shots);
     await listenersAndSubRules(browser, base, api, shots);
     await desktopGateway(browser, base, api, shots);
+    await killSwitch(browser, base, api, shots);
     await assistantChecks(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
@@ -696,10 +697,10 @@ async function sweep(browser, base, theme, width, shots) {
       await page.getByRole("switch").first().waitFor();
       if (await page.getByRole("switch", { name: "Hide the Dock icon when the window is closed", exact: true }).count()) throw new Error("shown off macOS");
     });
-    current = "Menu bar speed on two lines (macOS app fixture)";
-    await step(page, problems, shots, `Settings › Menu bar speed on two lines (${theme}, ${width})`, async () => {
+    current = "Menu bar style (macOS app fixture)";
+    await step(page, problems, shots, `Settings › Menu bar (${theme}, ${width})`, async () => {
       // Like the Dock icon: the macOS app's answer on top of the real one.
-      let app = { menu_bar_speed: true, menu_bar_speed_two_lines: false };
+      let app = { menu_bar_speed: true, menu_bar_style: "icon-speed", menu_bar_speed_lines: 2 };
       let sent;
       const fixture = async (route) => {
         if (route.request().method() === "PATCH") {
@@ -711,25 +712,34 @@ async function sweep(browser, base, theme, width, shots) {
         const real = await (await route.fetch()).json();
         await route.fulfill({ json: { ...real, ...app } });
       };
+      const only = async (want) => {
+        await until(async () => sent && JSON.stringify(sent) === JSON.stringify(want), `sent ${JSON.stringify(want)} and nothing else`);
+      };
       await page.route("**/v1/settings", fixture);
       try {
         await page.goto(`${base}/#settings`);
         await page.reload();
-        const speed = page.getByRole("switch", { name: "Speed in the menu bar", exact: true });
-        const two = page.getByRole("switch", { name: "Menu bar speed on two lines", exact: true });
-        await two.waitFor();
-        if ((await two.getAttribute("aria-checked")) !== "false") throw new Error("two lines by default");
-        await two.click();
-        await until(async () => sent && sent.menu_bar_speed_two_lines === true, "the setting sent");
-        if ("menu_bar_speed" in sent) throw new Error("the speed's own switch sent along");
-        await until(async () => (await two.getAttribute("aria-checked")) === "true", "switch on");
-        await two.scrollIntoViewIfNeeded();
+        const one = page.getByRole("button", { name: "One line", exact: true });
+        await one.waitFor();
+        await one.scrollIntoViewIfNeeded();
         const sideways = await overflow(page);
         if (sideways.length) throw new Error(sideways.join("; "));
         await page.screenshot({ path: path.join(shots, `settings-menubar-${theme}-${width}.png`) });
+        // One choice of what is shown: no separate speed switch.
+        if (await page.getByRole("switch", { name: "Speed in the menu bar", exact: true }).count()) throw new Error("the speed switch as well as the style");
+        await one.click();
+        await only({ menu_bar_speed_lines: 1 });
+        await page.getByRole("button", { name: "Speed only", exact: true }).click();
+        await only({ menu_bar_style: "speed" });
         // Without a speed there is nothing to lay out.
-        await speed.click();
-        await two.waitFor({ state: "detached" });
+        await page.getByRole("button", { name: "Icon", exact: true }).click();
+        await only({ menu_bar_style: "icon" });
+        await one.waitFor({ state: "detached" });
+        // Elsewhere (Windows): the switch, no styles.
+        app = { menu_bar_speed: true };
+        await page.reload();
+        await page.getByRole("switch", { name: "Speed in the menu bar", exact: true }).waitFor();
+        if (await page.getByRole("button", { name: "Speed only", exact: true }).count()) throw new Error("styles shown off macOS");
       } finally {
         await page.unroute("**/v1/settings", fixture);
       }
@@ -5126,6 +5136,46 @@ async function interactions(browser, base, api, shots) {
       await row.waitFor({ state: "detached" });
     });
 
+    await step(page, problems, shots, "importing a configuration keeps the person's own rules", async () => {
+      const mine = "DOMAIN-SUFFIX,own-smoke.example,DIRECT";
+      await api("POST", "/v1/rules/add", { rule: mine });
+      let sent;
+      let known = false; // this daemon's profile was written by hand: it cannot tell
+      const fixture = async (route) => {
+        const req = route.request().postDataJSON();
+        if (!req.dry_run) sent = req;
+        // Nothing is imported for real: later steps use this profile.
+        const real = await (await route.fetch({ postData: JSON.stringify({ ...req, dry_run: true }) })).json();
+        await route.fulfill({ json: known ? { ...real, own_rules_known: true, own_rules_kept: true, own_rules: [{ rule: mine }, { rule: "DOMAIN-SUFFIX,gone.example,Old line", problem: "x", missing: "Old line" }] } : real });
+      };
+      await page.route("**/v1/profile/import-clash", fixture);
+      try {
+        for (known of [false, true]) {
+          await go("locations");
+          await page.getByRole("button", { name: "Add", exact: true }).click();
+          const dlg = page.getByRole("dialog");
+          await dlg.locator("textarea").fill("proxies:\n  - {name: New, type: http, server: 127.0.0.1, port: 9}\nproxy-groups:\n  - {name: Main, type: select, proxies: [New]}\nrules:\n  - MATCH,Main\n");
+          await dlg.getByRole("button", { name: "Preview", exact: true }).click();
+          const own = dlg.locator("[data-own-rules]");
+          await own.waitFor();
+          const text = await own.textContent();
+          if (!text.includes(mine)) throw new Error(`own rules: ${text}`);
+          if (known && (!text.includes("Keep my rule") || !text.includes("Not kept: Old line is no longer there"))) throw new Error(`own rules: ${text}`);
+          const box = own.getByRole("checkbox");
+          if ((await box.isChecked()) !== known) throw new Error(`keep my rules ticked: ${!known}, Linker knows: ${known}`);
+          await own.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: path.join(shots, `import-own-rules-${known ? "known" : "old"}.png`) });
+          await box.click();
+          await dlg.getByRole("button", { name: "Import", exact: true }).click();
+          await dlg.waitFor({ state: "detached" });
+          if (sent?.keep_rules !== !known) throw new Error(`sent keep_rules ${sent?.keep_rules}`);
+        }
+      } finally {
+        await page.unroute("**/v1/profile/import-clash", fixture);
+        await api("POST", "/v1/rules/remove", { rule: mine });
+      }
+    });
+
     await step(page, problems, shots, "share a node and export nodes on the Policies page", async () => {
       await go("policies");
       const row = page.locator("tbody tr").filter({ has: page.locator("td:first-child", { hasText: /^Tokyo 01$/ }) });
@@ -5724,6 +5774,101 @@ async function desktopGateway(browser, base, api, shots) {
       await c.getByText("could not start on port 53").waitFor({ timeout: 3000 });
       await c.scrollIntoViewIfNeeded();
       await c.screenshot({ path: path.join(shots, `devices-gateway-${theme}-${width}.png`) });
+    });
+    await ctx.close();
+  }
+}
+
+// killSwitch: Settings › Advanced › Enhanced mode has the kill switch on
+// macOS and Linux (not Windows, where GET /v1/settings leaves it out). Off
+// by default, its switch saves it; while it blocks (stand-in status) the
+// row says so and how to get out.
+async function killSwitch(browser, base, api, shots) {
+  const before = await api("GET", "/v1/settings");
+  if (before.tun_kill_switch === undefined) return;
+  const open = async (page) => {
+    await page.evaluate(() => (location.hash = "settings"));
+    await page.reload();
+    await page.waitForSelector("main details");
+    await page.evaluate(() => document.querySelectorAll("main details").forEach((d) => (d.open = true)));
+    const row = page.locator('main [data-anchor="kill-switch"]');
+    await row.waitFor({ timeout: 8000 });
+    await row.scrollIntoViewIfNeeded();
+    return row;
+  };
+  {
+    const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "kill-switch");
+    try {
+      await step(page, problems, shots, "kill switch: off by default; its switch turns it on and off", async () => {
+        if (before.tun_kill_switch !== false) throw new Error(`default ${before.tun_kill_switch}`);
+        const row = await open(page);
+        const sw = row.getByRole("switch", { name: "Kill switch" });
+        await row.getByText("A Wi-Fi sign-in page").waitFor({ timeout: 3000 });
+        await sw.click();
+        await until(async () => (await api("GET", "/v1/settings")).tun_kill_switch === true, "saved on");
+        // Enhanced mode is off here: on, but it must say it protects nothing.
+        await row.getByText("Not active, nothing is blocked: enhanced mode is off").waitFor({ timeout: 8000 });
+        if ((await api("GET", "/v1/settings")).kill_switch?.inactive !== "enhanced_mode_off") throw new Error("inactive reason");
+        await sw.click();
+        await until(async () => (await api("GET", "/v1/settings")).tun_kill_switch === false, "saved off");
+      });
+    } finally {
+      await ctx.close();
+      await api("PATCH", "/v1/settings", { tun_kill_switch: false }).catch(() => {});
+    }
+  }
+  for (const theme of THEMES) for (const width of WIDTHS) {
+    const { ctx, page, problems } = await newPage(browser, base, theme, width, () => "kill-switch-shot");
+    await page.route("**/v1/settings", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const res = await route.fetch();
+      route.fulfill({ response: res, json: { ...(await res.json()), tun_kill_switch: true, kill_switch: { armed: true, blocking: true } } });
+    });
+    await step(page, problems, shots, `kill switch: blocking, says how to get out (${theme} ${width})`, async () => {
+      const row = await open(page);
+      await row.getByText("Blocking now").waitFor({ timeout: 8000 });
+      await sleep(300);
+      await page.screenshot({ path: path.join(shots, `settings-kill-switch-blocking-${theme}-${width}.png`) });
+    });
+    await ctx.close();
+  }
+  for (const theme of THEMES) {
+    const { ctx, page, problems } = await newPage(browser, base, theme, 1100, () => "kill-switch-shot");
+    await page.route("**/v1/settings", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const res = await route.fetch();
+      route.fulfill({ response: res, json: { ...(await res.json()), tun_kill_switch: true, kill_switch: { armed: false, inactive: "helper_outdated", error: "this Linker Helper is older than Linker and has no kill switch" } } });
+    });
+    // As on a Mac, where Linker installs the Helper itself.
+    await page.route("**/v1/status", async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      delete json.helper_setup;
+      route.fulfill({ response: res, json });
+    });
+    let installs = 0;
+    await page.route("**/v1/helper/install", (route) => {
+      installs++;
+      route.fulfill({ status: 200, json: {} });
+    });
+    await step(page, problems, shots, `kill switch: on but not active says so, and offers the Helper update (${theme})`, async () => {
+      const row = await open(page);
+      await row.getByText("Not active, nothing is blocked: this Linker Helper is older").waitFor({ timeout: 8000 });
+      const update = row.getByTestId("helper-update");
+      await update.waitFor({ timeout: 8000 });
+      await sleep(300);
+      await page.screenshot({ path: path.join(shots, `settings-kill-switch-inactive-${theme}-1100.png`) });
+      await update.click();
+      await until(async () => installs === 1, "the update asked for");
+    });
+    await ctx.close();
+  }
+  for (const theme of THEMES) {
+    const { ctx, page, problems } = await newPage(browser, base, theme, 1100, () => "kill-switch-shot");
+    await step(page, problems, shots, `kill switch: off, what it does (${theme})`, async () => {
+      await open(page);
+      await sleep(300);
+      await page.screenshot({ path: path.join(shots, `settings-kill-switch-${theme}-1100.png`) });
     });
     await ctx.close();
   }

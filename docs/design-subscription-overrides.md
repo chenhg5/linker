@@ -13,7 +13,7 @@ In Linker the parts are split:
 | | Owner | Survives a subscription update | Survives a Clash/Surge import |
 | --- | --- | --- | --- |
 | Subscription nodes | the provider (`subscriptions:` brings only nodes) | renamed and filtered by `filter`, `exclude`, `rename`, `flag` | yes (subscriptions are kept) |
-| Groups, rules, rule sets, chains | the person (`profile.yaml`) | yes, untouched | **no**: `profile import-clash` / `import-surge` replace them |
+| Groups, rules, rule sets, chains | the person (`profile.yaml`) | yes, untouched | **no** when this was written: `profile import-clash` / `import-surge` replaced them. Since then the rules the person added [are kept](profile.md#your-own-rules), with the groups they name |
 | Modules | a third party, switched on by the person | yes | yes (`state.json`) |
 | This computer's settings | the person | yes | yes ([Settings kept on import](profile.md#settings-kept-on-import)) |
 

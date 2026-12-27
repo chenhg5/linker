@@ -262,7 +262,7 @@ fun AssistantScreen(state: AppState, onBack: () -> Unit) {
     suspend fun load() {
         runCatching { parseInfo(state.assistantCall("GET", "/v1/assistant")) }
             .onSuccess { info = it; loadError = null }
-            .onFailure { loadError = it.message }
+            .onFailure { loadError = state.explain(it).text }
     }
 
     fun setConversation(id: String) {
@@ -323,7 +323,7 @@ fun AssistantScreen(state: AppState, onBack: () -> Unit) {
                 running = true
                 follow++
             } catch (e: Exception) {
-                state.error = reasonText(context, e)
+                state.fail(e)
             }
         }
     }
@@ -336,7 +336,7 @@ fun AssistantScreen(state: AppState, onBack: () -> Unit) {
                 for ((k, e) in events.toMap()) if (e.proposal?.id == p.id) events[k] = e.copy(proposal = updated)
                 if (verb == "apply") state.refresh()
             } catch (e: Exception) {
-                state.error = reasonText(context, e)
+                state.fail(e)
             }
             follow++
         }
@@ -398,13 +398,6 @@ fun AssistantScreen(state: AppState, onBack: () -> Unit) {
             }
         }
     }
-}
-
-/** An error in the person's language when Linker gave a known reason. */
-private fun reasonText(context: Context, e: Throwable): String {
-    val code = (e as? ApiException)?.reasonCode.orEmpty()
-    if (code.isNotEmpty()) named(context, "reason_" + code.replace('.', '_'))?.let { return it }
-    return e.message.orEmpty()
 }
 
 @Composable
@@ -621,7 +614,7 @@ private fun Setup(state: AppState, info: AsstInfo, onDone: () -> Unit, onCancel:
                                 key = ""
                                 onDone()
                             } catch (e: Exception) {
-                                state.error = reasonText(context, e)
+                                state.fail(e)
                             }
                             busy = false
                         }
