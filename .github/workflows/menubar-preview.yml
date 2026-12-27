@@ -1,24 +1,36 @@
-name: Menu bar preview (scratch, not for merge)
+name: Benchmark web view check (scratch, not for merge)
 on:
   push:
     branches: [claude/menubar-preview-run]
 permissions:
   contents: read
 jobs:
-  preview:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: sh scripts/go-retry.sh modules
-      - name: The app's own code compiles
-        run: go vet -tags "with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp,with_xhttp" ./cmd/linker-app
-      - run: mkdir -p out && go run ./scripts/menubar-preview --out out
-      - run: go run ./scripts/fontprobe
-        if: always()
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: menubar-preview, path: out}
+      - run: go vet ./scripts/bench/app-resources && go test ./scripts/bench/app-resources
+      - run: make preview-app
+      - name: Safari opens while the lightweight app is measured
+        run: |
+          go build -o bin/new ./scripts/bench/app-resources
+          git worktree add ../before origin/main
+          (cd ../before && go build -o "$GITHUB_WORKSPACE/bin/before" ./scripts/bench/app-resources)
+          app="bin/Linker Preview.app/Contents"
+          for v in before new; do
+            echo "=== $v"
+            killall Safari || true; sleep 5
+            # A light window: from about 8 s to 28 s after the start.
+            (sleep 9; open -a Safari https://example.com; sleep 8; ps -axo pid,ppid,comm | grep -i webkit | sed "s/^/   ps $v: /") &
+            bin/$v run --app "$app/MacOS/linker-app" --cli "$app/Resources/linker" --rounds 1 --open 0 --settle 15s --window 15s --out out-$v || echo "$v: exit $?"
+            wait
+          done
