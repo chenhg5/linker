@@ -83,51 +83,6 @@ static bool render(const char *out, const char *path, bool icon, bool dim, const
 	}
 }
 
-// Scratch: how often a fresh lookup of the font fails, with and without
-// somebody holding it.
-static int missing_fonts(int n, bool hold) {
-	NSFont *kept = hold ? [[NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] retain] : nil;
-	int missing = 0;
-	for (int i = 0; i < n; i++) @autoreleasepool {
-		if ([NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] == nil) missing++;
-	}
-	[kept release];
-	return missing;
-}
-
-// Scratch: the first version, which looked the font up for every redraw.
-// Counts the redraws where it came back empty; again: and still did when
-// asked once more. fd: a held font of the same kind.
-static void old_redraws(void *icon, int n, bool hold, int *missing, int *again, int *first) {
-	NSFont *kept = hold ? [[NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] retain] : nil;
-	*missing = *again = 0; *first = -1;
-	for (int i = 0; i < n; i++) @autoreleasepool {
-		NSString *up = [NSString stringWithFormat:@"\u2191 %3d KB/s", i % 1000], *down = [NSString stringWithFormat:@"\u2193 %3d KB/s", (i * 7) % 1000];
-		NSFont *font = [NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium];
-		if (font == nil) {
-			(*missing)++;
-			if (*first < 0) *first = i;
-			if ([NSFont monospacedSystemFontOfSize:9 weight:NSFontWeightMedium] == nil) (*again)++;
-			continue;
-		}
-		NSDictionary *attrs = @{NSFontAttributeName : font, NSForegroundColorAttributeName : [NSColor blackColor]};
-		CGFloat text = ceil(MAX([up sizeWithAttributes:attrs].width, [down sizeWithAttributes:attrs].width));
-		NSImage *img = [NSImage imageWithSize:NSMakeSize(22 + text, 22) flipped:NO drawingHandler:^BOOL(NSRect r) {
-			[(NSImage *)icon drawInRect:NSMakeRect(0, 0, 22, 22)];
-			[down drawAtPoint:NSMakePoint(22, 1 + font.descender) withAttributes:attrs];
-			[up drawAtPoint:NSMakePoint(22, 11 + font.descender) withAttributes:attrs];
-			return YES;
-		}];
-		[img setTemplate:YES];
-		NSBitmapImageRep *rep = bitmap(img.size.width, 22, 2);
-		[NSGraphicsContext saveGraphicsState];
-		[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
-		[img drawInRect:NSMakeRect(0, 0, img.size.width, 22)];
-		[NSGraphicsContext restoreGraphicsState];
-	}
-	[kept release];
-}
-
 // One redraw as the app does it each second: a new image, drawn at 2x.
 static void redraw(void *icon, const char *up, const char *down) {
 	@autoreleasepool {
