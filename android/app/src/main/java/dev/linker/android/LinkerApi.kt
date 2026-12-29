@@ -16,6 +16,7 @@ class LinkerApi(private val manager: Manager) {
         withContext(Dispatchers.IO) {
             val r = manager.call(method, path, body?.toString()?.toByteArray())
             if (r.status !in 200..299) throw apiError(r.status.toInt(), String(r.body))
+            if (method != "GET") changed()
             r.body
         }
 
@@ -31,6 +32,12 @@ class LinkerApi(private val manager: Manager) {
     /** A call answered with a list: the subscriptions and how their updates went. */
     private suspend fun callArray(method: String, path: String, body: JSONObject? = null): JSONArray =
         send(method, path, body).let { if (it.isEmpty()) JSONArray() else JSONArray(it) }
+
+    companion object {
+        /** Runs, off the main thread, after each call that may have changed something. */
+        @Volatile
+        var changed: () -> Unit = {}
+    }
 
     suspend fun status(): Status = Status.parse(call("GET", "/v1/status"))
 
@@ -217,6 +224,19 @@ class LinkerApi(private val manager: Manager) {
     /** Turns a module on or off. */
     suspend fun setModule(name: String, on: Boolean) =
         call("POST", if (on) "/v1/modules/enable" else "/v1/modules/disable", JSONObject().put("name", name))
+
+    /** The network the phone is on, and the network policies. */
+    suspend fun netPolicies(): NetPolicies = NetPolicies.parse(call("GET", "/v1/network"))
+
+    /** Adds a network policy for an address range: a mode, and a line in [group] (null: unchanged). */
+    suspend fun addNetPolicy(name: String, range: String, mode: String?, group: String?, line: String?) {
+        val p = JSONObject().put("name", name).put("match", JSONObject().put("cidr", JSONArray(listOf(range))))
+        mode?.let { p.put("mode", it) }
+        if (group != null && line != null) p.put("select", JSONObject().put(group, line))
+        call("POST", "/v1/network/policies", JSONObject().put("policy", p))
+    }
+
+    suspend fun removeNetPolicy(name: String) = call("POST", "/v1/network/policies", JSONObject().put("remove", name))
 
     /** Tests latency of every member of a group. */
     suspend fun testGroup(group: String) =

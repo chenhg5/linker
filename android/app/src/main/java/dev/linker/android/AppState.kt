@@ -167,6 +167,9 @@ class AppState(
     suspend fun checkRule(line: String, index: Int?): RuleCheck =
         runCatching { api().checkRule(line, index) }.getOrElse { RuleCheck(false, it.message) }
 
+    /** The network and its policies, or null while they cannot be read. */
+    suspend fun netPolicies(): NetPolicies? = runCatching { api().netPolicies() }.getOrNull()
+
     /** The modules, or null while they cannot be read. */
     suspend fun modules(): List<Module>? = runCatching { api().modules() }.getOrNull()
 

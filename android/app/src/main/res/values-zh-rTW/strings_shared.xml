@@ -338,6 +338,35 @@
     <string name="rules_src_site">網站</string>
     <string name="rules_src_category">分類</string>
     <string name="rules_src_list">規則列表</string>
+    <string name="np_title">按網路自動切換</string>
+    <string name="np_reading">正在讀取網路…</string>
+    <string name="np_offline">沒有連上網路</string>
+    <string name="np_now">目前：%1$s</string>
+    <string name="np_wifi_named">Wi-Fi「%1$s」</string>
+    <string name="np_router">路由器 %1$s</string>
+    <string name="np_gateway">閘道 %1$s</string>
+    <string name="np_cidr">位址在 %1$s</string>
+    <string name="np_ethernet">有線網路</string>
+    <string name="np_other">其他網路</string>
+    <string name="np_hint">在指定的網路裡換一種模式或線路，比如家裡 Wi-Fi 直連、公司走某條線路。</string>
+    <string name="np_in_force">這個網路正在使用「%1$s」策略，離開後會恢復你自己的設定。</string>
+    <string name="np_active">正在生效</string>
+    <string name="np_remove">刪除「%1$s」</string>
+    <string name="np_mode_rule">規則</string>
+    <string name="np_mode_global">全域</string>
+    <string name="np_mode_direct">直連</string>
+    <string name="np_keep">不變</string>
+    <string name="np_name">名稱</string>
+    <string name="np_name_placeholder">比如：家裡</string>
+    <string name="np_name_taken">這個名稱已經有了</string>
+    <string name="np_mode_label">模式</string>
+    <string name="np_save">儲存</string>
+    <string name="np_add">新增網路</string>
+    <string name="np_range">位址範圍</string>
+    <string name="np_range_hint">手機的位址在這個範圍內時，Linker 使用下面的選擇，不會變更你自己的設定；你在那裡手動改的仍然優先。</string>
+    <string name="np_range_bad">請寫成 192.168.1.0/24 這樣的範圍</string>
+    <string name="np_range_common">很多路由器都使用這個範圍，其他網路也可能符合。</string>
+    <string name="np_range_none">目前是行動數據，沒有可填的範圍。請先連上那個網路，或自己填寫範圍。</string>
     <string name="mod_title">模組</string>
     <string name="mod_hint">整體開關的一組規則，比如 Surge 的 .sgmodule。排在你自己的規則前面，上面的先生效。</string>
     <string name="mod_none">還沒有模組。請在電腦上的 Linker 裡新增。</string>
@@ -708,6 +737,9 @@
     <string name="chg_module_disabled">已停用模組「%1$s」</string>
     <string name="chg_module_removed">已刪除模組「%1$s」</string>
     <string name="chg_module_set">模組「%1$s」已修改</string>
+    <plurals name="np_hosts_count">
+        <item quantity="other">%1$d 筆本機對應</item>
+    </plurals>
     <plurals name="imp_done">
         <item quantity="other">已新增 %1$d 條線路</item>
     </plurals>

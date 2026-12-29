@@ -102,6 +102,7 @@ fun SettingsScreen(
     when (page) {
         "rules" -> return RulesScreen(state) { page = null }
         "modules" -> return ModulesScreen(state) { page = null }
+        "networks" -> return NetPoliciesScreen(state) { page = null }
         "requests" -> return RequestsScreen(state, labels) { page = null }
         "usage" -> return UsageScreen(state, labels) { page = null }
         "assistant" -> return AssistantScreen(state) { page = null }
@@ -210,6 +211,8 @@ fun SettingsScreen(
             NavRow(stringResource(R.string.rules_title), icon = R.drawable.lc_list_ordered) { page = "rules" }
             RowDivider(50.dp)
             NavRow(stringResource(R.string.mod_title), icon = R.drawable.lc_puzzle) { page = "modules" }
+            RowDivider(50.dp)
+            NavRow(stringResource(R.string.np_title), icon = R.drawable.lc_wifi) { page = "networks" }
         }
 
         Section(stringResource(R.string.onb_reopen)) {

@@ -40,6 +40,9 @@ class LinkerApplication : Application() {
                 // Linker reads the network again when it changes (it no longer
                 // polls the interfaces, which Android does not let apps list).
                 NetworkInfo.watch(this@LinkerApplication) { m.networkChanged() }
+                // Network policies need the daemon while the app is off the screen.
+                LinkerApi.changed = { AppHold.sync(this@LinkerApplication, m) }
+                AppHold.sync(this@LinkerApplication, m)
             }
         }
     }

@@ -192,7 +192,7 @@ Android adds:
 - Rule editing.
 - Data usage.
 - HTTP proxy hint.
-- Network policies on Wi-Fi SSID. Reading the SSID needs location permission on Android, so this is opt-in.
+- Network policies by address range (Settings → Switch by network, #615): done. By Wi-Fi SSID later: reading it needs location permission on Android, so it is opt-in.
 
 ### v0.3 and later
 

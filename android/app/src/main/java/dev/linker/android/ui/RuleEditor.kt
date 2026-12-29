@@ -186,13 +186,13 @@ internal fun RuleEditorPage(
 
 /** A field whose value is picked from a list. */
 @Composable
-private fun PickField(label: String, value: String, onClick: () -> Unit) {
+internal fun PickField(label: String, value: String, onClick: () -> Unit) {
     SectionLabel(label)
     LinkerCard(Modifier.fillMaxWidth()) { NavRow(value.ifEmpty { "—" }, onClick = onClick) }
 }
 
 @Composable
-private fun ChoiceRow(text: String, chosen: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(text: String, chosen: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +205,7 @@ private fun ChoiceRow(text: String, chosen: Boolean, onClick: () -> Unit) {
 /** Picks one of [options], which can be every line a subscription has: a search when there are many. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickSheet(title: String, options: List<String>, chosen: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun PickSheet(title: String, options: List<String>, chosen: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val shown = remember(options, query) { options.filter { it.contains(query.trim(), ignoreCase = true) } }
     ModalBottomSheet(
