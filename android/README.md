@@ -44,6 +44,8 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `AppState.kt` | What the screens show, polled from the daemon while visible; runs changes |
 | `Model.kt` | The API's status, traffic and latency, parsed; the line in use (as `web/src/simple.ts`) |
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
+| `NetPolicies.kt`, `ui/NetPoliciesScreen.kt` | Settings → Switch by network: another mode or line on networks in an address range (`web/src/components/NetworkPolicies.tsx`) |
+| `AppHold.kt` | While the VPN is on and there is a network policy, the VPN service binds the app's process, so Android keeps the daemon in it running off the screen |
 | `ui/Theme.kt` | The desktop's look as a Material 3 theme: its colour tokens (`web/src/index.css`) light and dark, the five accent colours following Linker's `accent` (GET /v1/status, as the desktop app and the web UI), the type scale and corners; `ThemeTest` checks the colours against `index.css` |
 | `ui/Components.kt` | The desktop's building blocks (`web/src/index.css` components, `components/ui.tsx`, `filters.tsx`): card, card rows in lists, page header, primary and ghost buttons, segmented control, filter chips, tags, status dot, latency bars, empty state, switch rows, dialogs, text fields |
 | `ui/QrScanner.kt` | Scan QR code: CameraX shows the camera, ZXing's core decodes on the phone (no Google Play services); the camera permission is asked for when used |

@@ -107,6 +107,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Network policies: the VPN keeps the app's process, where the
+             daemon follows the network, while there is one (AppHold.kt). -->
+        <service
+            android:name=".AppHold"
+            android:exported="false" />
+
         <!-- Updates subscriptions while Linker is not open. -->
         <service
             android:name=".SubscriptionJob"

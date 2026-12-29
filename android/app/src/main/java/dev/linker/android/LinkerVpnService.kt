@@ -39,6 +39,8 @@ class LinkerVpnService : VpnService() {
     // stays up until this one is closed too.
     private var tunFd: ParcelFileDescriptor? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    // Keeps the app's process, and the daemon in it, for network policies.
+    private val appHold by lazy { AppHold.Binding(this) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -47,8 +49,14 @@ class LinkerVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_STATE -> {
-                // The app asks how the system runs the VPN (Settings).
-                if (tunnel != null) saveSystemState() else stopSelf()
+                // The app asks how the system runs the VPN (Settings), or
+                // says that network policies came or went.
+                if (tunnel != null) {
+                    saveSystemState()
+                    appHold.update(vpnOn = true)
+                } else {
+                    stopSelf()
+                }
             }
             // ACTION_START from the app; or, in the background: the boot
             // receiver, the system starting an Always-on VPN (intent action
@@ -97,6 +105,7 @@ class LinkerVpnService : VpnService() {
             VpnState.setWanted(this, true)
             WidgetState.setRunning(this, true)
             saveSystemState()
+            appHold.update(vpnOn = true)
         } catch (e: Exception) {
             // Never log the config: it holds node secrets.
             Log.e(TAG, "start: ${e.message}")
@@ -122,6 +131,7 @@ class LinkerVpnService : VpnService() {
             Log.e(TAG, "stop: ${e.message}")
         }
         tunnel = null
+        appHold.update(vpnOn = false)
         closeTun()
         WidgetState.setRunning(this, false)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -139,6 +149,7 @@ class LinkerVpnService : VpnService() {
         // the process is not the person turning the VPN off.
         tunnel?.let { runCatching { it.close() } }
         tunnel = null
+        appHold.update(vpnOn = false)
         VpnState.setSystem(this, null)
         closeTun()
         super.onDestroy()

@@ -336,6 +336,35 @@
     <string name="rules_src_site">网站</string>
     <string name="rules_src_category">分类</string>
     <string name="rules_src_list">规则列表</string>
+    <string name="np_title">按网络自动切换</string>
+    <string name="np_reading">正在读取网络…</string>
+    <string name="np_offline">没有连接网络</string>
+    <string name="np_now">当前：%1$s</string>
+    <string name="np_wifi_named">Wi-Fi「%1$s」</string>
+    <string name="np_router">路由器 %1$s</string>
+    <string name="np_gateway">网关 %1$s</string>
+    <string name="np_cidr">地址在 %1$s</string>
+    <string name="np_ethernet">有线网络</string>
+    <string name="np_other">其他网络</string>
+    <string name="np_hint">在指定的网络里换一种模式或线路，比如家里 Wi-Fi 直连、公司走某条线路。</string>
+    <string name="np_in_force">这个网络正在用「%1$s」策略，离开后会恢复你自己的设置。</string>
+    <string name="np_active">正在生效</string>
+    <string name="np_remove">删除「%1$s」</string>
+    <string name="np_mode_rule">规则</string>
+    <string name="np_mode_global">全局</string>
+    <string name="np_mode_direct">直连</string>
+    <string name="np_keep">不变</string>
+    <string name="np_name">名称</string>
+    <string name="np_name_placeholder">比如：家里</string>
+    <string name="np_name_taken">这个名称已经有了</string>
+    <string name="np_mode_label">模式</string>
+    <string name="np_save">保存</string>
+    <string name="np_add">添加网络</string>
+    <string name="np_range">地址范围</string>
+    <string name="np_range_hint">手机的地址在这个范围内时，Linker 使用下面的选择，不会改动你自己的设置；你在那里手动改的仍然优先。</string>
+    <string name="np_range_bad">请写成 192.168.1.0/24 这样的范围</string>
+    <string name="np_range_common">很多路由器都用这个范围，其他网络也可能匹配到。</string>
+    <string name="np_range_none">当前是移动数据，没有可填的范围。请先连上那个网络，或自己填写范围。</string>
     <string name="mod_title">模块</string>
     <string name="mod_hint">整体开关的一组规则，比如 Surge 的 .sgmodule。排在你自己的规则前面，上面的先生效。</string>
     <string name="mod_none">还没有模块。请在电脑上的 Linker 里添加。</string>
@@ -706,6 +735,9 @@
     <string name="chg_module_disabled">已停用模块「%1$s」</string>
     <string name="chg_module_removed">已删除模块「%1$s」</string>
     <string name="chg_module_set">模块「%1$s」已修改</string>
+    <plurals name="np_hosts_count">
+        <item quantity="other">%1$d 条本地映射</item>
+    </plurals>
     <plurals name="imp_done">
         <item quantity="other">已添加 %1$d 条线路</item>
     </plurals>
