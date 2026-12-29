@@ -103,23 +103,32 @@ rules:
 }
 
 // The local DNS server stays local on iOS (the extension's own lookups do
-// not enter its tunnel) instead of becoming DHCP as on a desktop.
+// not enter its tunnel) instead of becoming DHCP as on a desktop, with
+// the public servers behind it (#290).
 func TestIOSKeepsLocalDNS(t *testing.T) {
 	y := base + "dns:\n  direct: [system]\n"
 	desk := build(t, y+"tun: true\n", Options{})
 	ios := build(t, y, Options{Platform: PlatformIOS})
-	kind := func(m map[string]any) string {
+	server := func(m map[string]any, tag string) map[string]any {
 		for _, s := range m["dns"].(map[string]any)["servers"].([]any) {
-			if s.(map[string]any)["tag"] == TagDNSDirect {
-				return s.(map[string]any)["type"].(string)
+			if s.(map[string]any)["tag"] == tag {
+				return s.(map[string]any)
 			}
 		}
-		return ""
+		return nil
+	}
+	kind := func(m map[string]any, tag string) string {
+		s, _ := server(m, tag)["type"].(string)
+		return s
 	}
 	// The desktop asks the hosts file and the system's per-domain
 	// resolvers, then the network's DHCP server with public fallbacks
-	// (systemResolver, #445, #290); the iPhone its system resolver.
-	if kind(desk) != TypeDNSSystem || kind(ios) != "local" {
-		t.Fatalf("desktop %q, iOS %q", kind(desk), kind(ios))
+	// (systemResolver, #445, #290); the iPhone its system resolver, then
+	// the same fallbacks.
+	fb, _ := json.Marshal(server(ios, TagDNSDirect)["servers"])
+	if kind(desk, TagDNSDirect) != TypeDNSSystem || kind(ios, TagDNSDirect) != TypeDNSFallback ||
+		kind(ios, TagDNSDirect+"-system") != "local" ||
+		string(fb) != `["dns-direct-system","dns-direct-fallback1","dns-direct-fallback2"]` {
+		t.Fatalf("desktop %q, iOS %q %s", kind(desk, TagDNSDirect), kind(ios, TagDNSDirect), fb)
 	}
 }

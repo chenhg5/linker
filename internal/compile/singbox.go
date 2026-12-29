@@ -113,8 +113,15 @@ var FallbackDNS = []string{core.FallbackDNS1, core.FallbackDNS2}
 // The servers dial over the physical interface (auto_detect_interface), so
 // they never loop through the TUN interface.
 func dhcpWithFallback(tag string) []any {
-	servers := []any{obj{"type": "dhcp", "tag": tag + "-dhcp"}}
-	names := []string{tag + "-dhcp"}
+	return withFallback(tag, obj{"type": "dhcp", "tag": tag + "-dhcp"})
+}
+
+// withFallback is first (a DNS server with its own tag) with FallbackDNS
+// behind it, under tag: first has dnsFallbackDelay (400 ms) to answer, then
+// the public servers are asked too and the first good answer wins.
+func withFallback(tag string, first obj) []any {
+	servers := []any{first}
+	names := []string{first["tag"].(string)}
 	for i, addr := range FallbackDNS {
 		t := fmt.Sprintf("%s-fallback%d", tag, i+1)
 		servers = append(servers, obj{"type": "udp", "tag": t, "server": addr})
@@ -1691,6 +1698,14 @@ func (c *compiler) dns() (obj, error) {
 	servers := []any{ds}
 	if ds == nil {
 		servers = c.systemResolver(TagDNSDirect)
+	} else if c.mobile() && ds["type"] == "local" {
+		// A phone's system resolver is the network's DNS server, with
+		// nothing behind it: one that has stopped answering (a captive
+		// or broken router) held every lookup. Public servers back it up
+		// after 400 ms, as for a computer in enhanced mode (#290). The
+		// VPN's own lookups never enter its tunnel.
+		ds["tag"] = TagDNSDirect + "-system"
+		servers = withFallback(TagDNSDirect, ds)
 	}
 	if c.proxyServerDNS() {
 		if len(r.DNS.ProxyServer) > 1 {

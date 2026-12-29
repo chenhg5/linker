@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"testing"
 	"time"
 
@@ -40,13 +41,20 @@ func slowDNS(t *testing.T, delay time.Duration, ip string) string {
 // standing in for the TUN's DNS (the hijack answers any DNS packet), and
 // returns that port's address.
 func phoneDNS(t *testing.T, direct string) string {
+	return phoneDNSWith(t, `"udp://`+direct+`"`, nil)
+}
+
+// phoneDNSWith is phoneDNS with direct as the profile's direct DNS server
+// and edit applied to the DNS servers of the compiled config.
+func phoneDNSWith(t *testing.T, direct string, edit func(servers []any)) string {
 	y := fmt.Sprintf(`mode: rule
-dns: {remote: [https://1.1.1.1/dns-query], direct: ["udp://%s"]}
+dns: {remote: [https://1.1.1.1/dns-query], direct: [%s]}
 proxies:
   - {name: HK, type: shadowsocks, server: 127.0.0.1, port: 9, method: aes-128-gcm, password: x}
 groups:
   - {name: Proxy, type: select, proxies: [HK]}
 rules:
+  - DOMAIN-SUFFIX,cn,DIRECT
   - IP-CIDR,10.0.0.0/8,DIRECT
   - GEOIP,cn,DIRECT
   - MATCH,Proxy
@@ -55,6 +63,9 @@ rules:
 	var m map[string]any
 	if err := json.Unmarshal(cfg, &m); err != nil {
 		t.Fatal(err)
+	}
+	if edit != nil {
+		edit(m["dns"].(map[string]any)["servers"].([]any))
 	}
 	port := freePort(t)
 	m["inbounds"] = []any{map[string]any{"type": "direct", "tag": "tun-in", "listen": "127.0.0.1", "listen_port": port, "network": "udp"}}
@@ -118,4 +129,42 @@ func TestPhoneDNSDoesNotWaitOutDirect(t *testing.T) {
 			t.Logf("%v in %v", ip, took.Round(time.Millisecond))
 		})
 	}
+}
+
+// A phone's system resolver has public servers behind it (#290): when it
+// stops answering, names the rules send direct (DOMAIN-SUFFIX,cn) get a
+// real answer after the fallback's head start rather than none after
+// sing-box's 10-second DNS timeout, and names that go through the IP rules'
+// check keep their real answer rather than a fake IP after the check's
+// 1 second. The system resolver and the public servers are stand-ins here.
+func TestPhoneDNSFallsBack(t *testing.T) {
+	silent := slowDNS(t, -1, "")
+	public := slowDNS(t, 20*time.Millisecond, "10.1.2.3")
+	srv := phoneDNSWith(t, "system", func(servers []any) {
+		for _, x := range servers {
+			s := x.(map[string]any)
+			switch s["tag"] {
+			case compile.TagDNSDirect + "-system":
+				s["type"], s["server"], s["server_port"] = "udp", "127.0.0.1", port(silent)
+			case compile.TagDNSDirect + "-fallback1", compile.TagDNSDirect + "-fallback2":
+				s["server"], s["server_port"] = "127.0.0.1", port(public)
+			}
+		}
+	})
+	for _, name := range []string{"www.site.cn", "site.example.org", "www.site.cn", "another.cn"} {
+		ip, took, err := askA(t, srv, name)
+		if err != nil {
+			t.Fatalf("%s: %v after %v", name, err, took)
+		}
+		if ip.String() != "10.1.2.3" || took > 900*time.Millisecond {
+			t.Fatalf("%s: %v in %v, want the public servers' answer", name, ip, took)
+		}
+		t.Logf("%s: %v in %v", name, ip, took.Round(time.Millisecond))
+	}
+}
+
+func port(addr string) int {
+	_, p, _ := net.SplitHostPort(addr)
+	n, _ := strconv.Atoi(p)
+	return n
 }

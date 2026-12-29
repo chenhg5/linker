@@ -331,6 +331,8 @@ dns:
 
 Direct connections and these DNS servers follow the VPN's routes in every mode (see [network-audit.md](network-audit.md#direct-through-a-vpns-routes)). With Fake IP, apps still get fake addresses for these names; the real address is looked up as above when the connection goes direct.
 
+**On phones** `system` is the phone's own resolver (its network's DNS server, and a VPN profile's), with public servers behind it as in enhanced mode: when it has not answered a lookup within 400 ms, or fails, Linker also asks 223.5.5.5 and 1.1.1.1 and takes the first good answer, and after three lookups in a row it missed, asks them at once while it checks back every few seconds. A Wi-Fi whose DNS server has stopped answering then costs a lookup 400 ms rather than the 10-second DNS timeout. Those servers see the names they are asked, from the phone's network, as the network's own server does. A `dns.direct` other than `system` has no fallback.
+
 `dns.proxy_server` (optional, mihomo's `dns.proxy-server-nameserver`) resolves the lines' server names in place of `dns.direct`, for when the direct resolver answers them wrongly or not at all; nothing else uses it. It takes the same addresses as `dns.direct`. A line behind another line (`via`) is reached through that line, which resolves its name. In enhanced mode `system` is left to `dns.direct`, which already avoids asking the system resolver through the TUN interface.
 
 ### Hosts
@@ -381,7 +383,7 @@ Linker's DNS checks, in this order:
 2. `dns.policy` (the chosen server's real answer);
 3. in enhanced mode with Fake IP: local names (`.lan`, `.local`, `.localdomain`, `.home.arpa`, `.ts.net`);
 4. names that `DOMAIN`, `DOMAIN-SUFFIX` or `GEOSITE` rules send `DIRECT`: the direct resolver;
-5. with Fake IP and IP rules: the direct resolver, keeping its answer only when an IP rule covers it. On phones it gets 1 second: a resolver that is slower, or does not answer, no longer holds the lookup (it used to wait up to 10 seconds), and the name gets a fake address (computers have public servers behind the direct resolver after 400 ms instead);
+5. with Fake IP and IP rules: the direct resolver, keeping its answer only when an IP rule covers it. On phones it gets 1 second: a resolver that is slower, or does not answer, no longer holds the lookup (it used to wait up to 10 seconds), and the name gets a fake address. With the default direct resolver (`system`), public servers back it up after 400 ms, on phones as in enhanced mode (see below), so an answer usually comes in time;
 6. with Fake IP: a fake address; otherwise the remote resolver (or direct, without one).
 
 So hosts and per-domain names always get real answers, never fake ones (an alias gets a fake IP on purpose, see above). `linker dns query --name <domain>` (also in Settings and over MCP) shows which step answers a name, the server, the answer and whether it is a fake IP. `GEOSITE` and `RULE-SET` entries cannot be checked offline; the explanation lists them.
