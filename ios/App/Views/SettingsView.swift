@@ -158,8 +158,11 @@ struct SettingsView: View {
                     LabeledContent("Simulator", value: "proxy on 127.0.0.1:\(Shared.simulatorProxyPort)")
                     #endif
                     Link(Words.ui("phone.source"), destination: URL(string: "https://github.com/chenhg5/linker")!)
+                    ShareLink(Words.ui("phone.report"), item: ProblemReport(), preview: SharePreview(Words.ui("phone.report")))
                 } header: {
                     Text(Words.ui("phone.about"))
+                } footer: {
+                    Text(Words.ui("phone.report.hint"))
                 }
                 .panelRows()
             }

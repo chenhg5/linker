@@ -104,6 +104,8 @@
     <string name="loc_undone">Back to %1$s</string>
     <string name="loc_undo_stale">The line has changed since, so this was not undone</string>
     <string name="undo">Undo</string>
+    <string name="report_title">Share a problem report</string>
+    <string name="report_hint">Version, settings, line names and recent logs. No passwords or server addresses, but logs can name sites you opened.</string>
     <string name="sub_notes">Tell me about problems</string>
     <string name="sub_notes_hint">Linker also updates subscriptions while it is closed, and notifies you when a plan runs low or is about to end, or updates keep failing.</string>
     <string name="sub_notes_denied">The system does not allow Linker to show notifications. Allow them in the system settings.</string>

@@ -47,6 +47,10 @@ Running on a device needs an Apple Developer account with these capabilities on 
 
 Set the team, either in Xcode or with `xcodebuild DEVELOPMENT_TEAM=...`, and build with automatic signing. The first Connect asks the person to allow the VPN configuration.
 
+## Problem reports
+
+Settings > About > Share a problem report hands the diagnostics zip (`GET /v1/diagnostics`; no passwords or server addresses) to the share sheet. `ProblemReport.swift` makes it when the person picks where it goes.
+
 ## Updating subscriptions in the background
 
 iOS wakes the app now and then (`BGAppRefreshTask`, asked for about every six hours; iOS picks the time and may wait much longer). `SubscriptionRefresh.swift` then has Linker update what is due (linkerkit `BackgroundUpdate`) and shows the notifications it returns: a plan runs low, is about to end or has ended, or updates have failed for a day. Each is told once. Settings > Subscriptions has the switch, which also asks for permission to notify. The task's name is in `Info.plist` too.
@@ -156,6 +160,10 @@ Settings > Advanced > Requests lists open and recent connections, by request or 
 ## Tabs
 
 Home, Lines, Sites and Settings: the desktop's main pages ([docs/design/ui-standard.md](../docs/design/ui-standard.md) §5.2). Subscriptions is the first row in Settings. Requests, Policy groups, Rules and Modules are Advanced on the desktop, so they are rows in Settings > Advanced. Failed actions show as toasts (red title and the next step), not system alerts.
+
+## Rules and modules
+
+Settings > Advanced > Rules lists the rules in the order they are checked, read only. Modules lists each module with a switch (`POST /v1/modules/enable`, `/disable`); its page shows its rules and what Linker left out. Modules are added and removed on a computer.
 
 ## Data usage
 

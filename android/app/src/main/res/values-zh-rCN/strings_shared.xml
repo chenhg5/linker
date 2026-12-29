@@ -104,6 +104,8 @@
     <string name="loc_undone">已换回 %1$s</string>
     <string name="loc_undo_stale">之后又换过线路，所以没有撤销</string>
     <string name="undo">撤销</string>
+    <string name="report_title">分享问题报告</string>
+    <string name="report_hint">包含版本、设置、线路名称和最近的日志。不含密码和服务器地址，但日志里可能有你访问过的网站。</string>
     <string name="sub_notes">有问题时通知我</string>
     <string name="sub_notes_hint">Linker 关闭时也会更新订阅；流量快用完、快到期或一直更新失败时会通知你。</string>
     <string name="sub_notes_denied">系统不允许 Linker 显示通知，请在系统设置里允许。</string>

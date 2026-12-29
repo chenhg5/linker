@@ -142,8 +142,8 @@ private struct OverrideRuleRow: View {
     }
 }
 
-/// Settings > Modules: each module, read only (web/src/components/Modules.tsx
-/// adds, switches and removes them on the desktop).
+/// Settings > Modules: each module with its switch (web/src/components/
+/// Modules.tsx also adds and removes them, on the desktop).
 struct ModulesView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -157,13 +157,13 @@ struct ModulesView: View {
                     Section {
                         ForEach(modules, id: \.name) { m in
                             NavigationLink {
-                                ModuleDetail(module: m)
+                                ModuleDetail(name: m.name)
                             } label: {
                                 ModuleRow(module: m)
                             }
                         }
                     } footer: {
-                        Text(Words.ui("mod.hint") + "\n" + Words.ui("mod.neverRun"))
+                        Text([Words.ui("mod.hint"), Words.ui("mod.neverRun"), Words.ui("phone.modOnDesktop")].joined(separator: "\n"))
                     }
                     .panelRows()
                 }
@@ -182,16 +182,13 @@ struct ModulesView: View {
 
 private struct ModuleRow: View {
     let module: ModuleInfo
-    @Environment(\.linkerAccent) private var accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(module.name).fontWeight(.medium).foregroundStyle(Palette.fg)
                 Spacer()
-                Image(systemName: module.enabled ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(module.enabled ? accent.color : Palette.soft)
-                    .accessibilityLabel(Words.ui(module.enabled ? "ovr.on" : "ovr.off"))
+                ModuleSwitch(module: module).labelsHidden()
             }
             if let d = module.description, !d.isEmpty {
                 Text(d).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(2)
@@ -210,12 +207,35 @@ private struct ModuleRow: View {
     }
 }
 
-private struct ModuleDetail: View {
+/// A module's switch, on its row and on its page.
+private struct ModuleSwitch: View {
+    @EnvironmentObject private var model: AppModel
     let module: ModuleInfo
 
     var body: some View {
+        Toggle(Words.ui("mod.switch", ["name": module.name]), isOn: Binding(
+            get: { model.switchingModules[module.name] ?? module.enabled },
+            set: { model.setModule(module.name, on: $0) }
+        ))
+        .disabled(model.switchingModules[module.name] != nil)
+    }
+}
+
+/// A module's page. By name: what it shows follows the module.
+struct ModuleDetail: View {
+    @EnvironmentObject private var model: AppModel
+    let name: String
+
+    var body: some View {
+        if let module = model.modules?.first(where: { $0.name == name }) {
+            page(module)
+        }
+    }
+
+    private func page(_ module: ModuleInfo) -> some View {
         List {
             Section {
+                ModuleSwitch(module: module)
                 LabeledContent(Words.ui("mod.via"), value: viaText(module.via))
                 Text(counts(module)).font(.callout)
                 if let d = module.description, !d.isEmpty { Text(d).font(.callout) }

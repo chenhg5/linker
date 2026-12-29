@@ -35,7 +35,7 @@ final class Screenshots: XCTestCase {
         case .connected, .usageByLine:
             m.useFixture(status: Fixtures.status(running: true), traffic: Fixtures.traffic(running: true), delays: Fixtures.delays,
                          regions: Fixtures.regions, nodes: Fixtures.nodes, subscriptions: Fixtures.subscriptions, requests: Fixtures.requests,
-                         sites: Fixtures.sites, temporary: Fixtures.temporary, rules: Fixtures.rules, modules: [], usage: Fixtures.usage,
+                         sites: Fixtures.sites, temporary: Fixtures.temporary, rules: Fixtures.rules, modules: Fixtures.modules, usage: Fixtures.usage,
                          usageSeries: f == .usageByLine ? Fixtures.usageSeries : Fixtures.usageSites, tab: tab)
         // A speed test under way: the first lines and the Auto group are
         // being measured (a spinner in place of their old results).
@@ -186,6 +186,8 @@ final class Screenshots: XCTestCase {
         try await shoot("12-policy-groups", { _ in NavigationStack { PolicyGroupsView() } }, model: { self.model(.connected) })
         try await shoot("13-group", { _ in NavigationStack { GroupView(name: "Auto") } }, model: { self.model(.connected) })
         try await shoot("14-rules", { _ in NavigationStack { RulesView() } }, model: { self.model(.connected) })
+        try await shoot("15-modules", { _ in NavigationStack { ModulesView() } }, model: { self.model(.connected) })
+        try await shoot("15-module", { _ in NavigationStack { ModuleDetail(name: "Work") } }, model: { self.model(.connected) })
         try await shoot("18-data-usage", { _ in NavigationStack { DataUsageView() } }, model: { self.model(.connected) })
         try await shoot("18-data-usage-by-line", { _ in NavigationStack { DataUsageView(by: "line") } }, model: { self.model(.usageByLine) })
         // Long names that differ only at the end (V2EX #346): whole in the

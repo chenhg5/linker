@@ -85,14 +85,23 @@ final class LinkerClient {
         manager.backgroundUpdate(languages.joined(separator: ","), tell: tell, seconds: seconds)
     }
 
+    /// The problem report as a zip, with no secret in it (ProblemReport).
+    func report() throws -> Data {
+        try send("GET", "/v1/diagnostics?format=zip", body: nil)
+    }
+
     private func call<T: Decodable>(_ method: String, _ path: String, body: Data?, as type: T.Type) throws -> T {
+        try decoder.decode(T.self, from: send(method, path, body: body))
+    }
+
+    private func send(_ method: String, _ path: String, body: Data?) throws -> Data {
         let response = try manager.call(method, path: path, body: body)
         let data = response.body ?? Data()
         guard (200 ..< 300).contains(response.status) else {
             if let e = try? decoder.decode(APIError.self, from: data) { throw e }
             throw APIError(error: "http", message: "HTTP \(response.status)")
         }
-        return try decoder.decode(T.self, from: data)
+        return data
     }
 
     /// The network may have changed: Linker reads it again (network
@@ -577,6 +586,11 @@ struct NotificationSwitches: Codable {
 /// GET /v1/modules.
 struct ModuleList: Decodable {
     var modules: [ModuleInfo]
+}
+
+/// POST /v1/modules/enable, /disable.
+struct NameRequest: Encodable {
+    var name: String
 }
 
 struct ModuleInfo: Decodable {

@@ -154,6 +154,17 @@ enum Fixtures {
      {"type": "GEOSITE", "value": "cn", "policy": "DIRECT", "line": "GEOSITE,cn", "source": "category"},
      {"type": "MATCH", "policy": "Proxy", "line": "MATCH", "source": "final"}]
     """)
+
+    /// One on, one off, and one with an update and rules left out.
+    static let modules: [ModuleInfo] = decode("""
+    [{"name": "Work", "description": "The company's sites go direct", "source": "text", "remote": false, "enabled": true, "via": "proxy",
+      "rules": ["DOMAIN-SUFFIX,corp.example,DIRECT", "IP-CIDR,10.20.0.0/16,DIRECT"], "hosts": 0, "dns_policy": 1},
+     {"name": "Ad blocking", "source": "https://example.com/ads.sgmodule", "remote": true, "enabled": false, "via": "proxy",
+      "rules": ["DOMAIN-SUFFIX,ads.example,REJECT"], "hosts": 2, "dns_policy": 0},
+     {"name": "A module with a long name that wraps", "source": "https://example.com/long.sgmodule", "remote": true, "enabled": true, "via": "auto",
+      "rules": ["DOMAIN,a.example,PROXY"], "hosts": 0, "dns_policy": 0, "update": {},
+      "skipped": [{"section": "Script", "line": 12, "code": "script"}], "left_out": ["RULE-SET,streaming,PROXY"]}]
+    """)
 }
 
 // The AI assistant: its settings, and a chat with a tool step, a reply and

@@ -633,12 +633,15 @@
 "phone.killSwitch.hint" = "Linker 開啟時，任何流量都無法繞過它上網，即使連線中斷也是如此：iOS 會讓所有流量經過 Linker，並自動重新連線。區域網路仍可存取。部分 Apple 服務（通知，以及走行動網路的通話和簡訊）仍會繞過它。關閉 Linker 即解除。開啟期間無法開啟 Wi-Fi 登入頁（飯店、機場）：先關閉此項再登入。";
 "phone.lineCount" = "線路";
 "phone.modNone" = "還沒有模組。請在電腦上的 Linker 裡新增。";
+"phone.modOnDesktop" = "新增和刪除模組請在電腦上的 Linker 裡操作。";
 "phone.noCamera" = "沒有可用的相機";
 "phone.noName" = "沒有網域的位址";
 "phone.ok" = "好";
 "phone.openSettings" = "開啟設定";
 "phone.paste" = "貼上";
 "phone.remove" = "移除";
+"phone.report" = "分享問題報告";
+"phone.report.hint" = "包含版本、設定、線路名稱和最近的記錄。不含密碼和伺服器位址，但記錄裡可能有你造訪過的網站。";
 "phone.rulesReadOnly" = "這裡只能檢視。請在電腦上的 Linker 裡編輯規則。";
 "phone.scanHint" = "將相機對準訂閱或線路的 QR Code。";
 "phone.scanNoLink" = "這個 QR Code 裡沒有訂閱位址或分享連結。";

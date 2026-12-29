@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     /// The overrides, read only (edited in Linker on a computer).
     @Published private(set) var overrides: [OverrideInfo]?
     @Published private(set) var modules: [ModuleInfo]?
+    /// Modules being switched, and to what: their switch shows it already.
+    @Published private(set) var switchingModules: [String: Bool] = [:]
     /// Whether Linker tells about subscriptions with a problem; nil until
     /// read (SubscriptionNotesToggle).
     @Published private(set) var subscriptionNotes: Bool?
@@ -263,6 +265,20 @@ final class AppModel: ObservableObject {
 
     func loadModules() {
         load("modules", "/v1/modules", as: ModuleList.self) { model, list in model.modules = list.modules }
+    }
+
+    /// Turns a module on or off; one that cannot be switched goes back.
+    func setModule(_ name: String, on: Bool) {
+        guard let client, switchingModules[name] == nil else { return }
+        switchingModules[name] = on
+        perform({
+            let ch = try client.post(on ? "/v1/modules/enable" : "/v1/modules/disable", NameRequest(name: name))
+            let list = try client.get("/v1/modules", as: ModuleList.self)
+            return { model in
+                model.modules = list.modules
+                model.notice = ch.text
+            }
+        }, after: { $0.switchingModules[name] = nil })
     }
 
     func closeConnection(_ id: String) {

@@ -633,12 +633,15 @@
 "phone.killSwitch.hint" = "While Linker is on, nothing reaches the internet around it, even when its connection drops: iOS sends everything through Linker and connects it again by itself. The local network stays reachable. Some Apple services (notifications, calls and messages over the cellular network) still go around it. Turning Linker off lifts it. A Wi-Fi sign-in page (hotel, airport) can't open while it is on: turn it off to sign in.";
 "phone.lineCount" = "Lines";
 "phone.modNone" = "No modules. Add them in Linker on your computer.";
+"phone.modOnDesktop" = "Modules are added and removed in Linker on your computer.";
 "phone.noCamera" = "No camera available";
 "phone.noName" = "Addresses without a name";
 "phone.ok" = "OK";
 "phone.openSettings" = "Open Settings";
 "phone.paste" = "Paste";
 "phone.remove" = "Remove";
+"phone.report" = "Share a problem report";
+"phone.report.hint" = "Version, settings, line names and recent logs. No passwords or server addresses, but logs can name sites you opened.";
 "phone.rulesReadOnly" = "Read only here. Edit rules in Linker on your computer.";
 "phone.scanHint" = "Point the camera at a subscription's or a line's QR code.";
 "phone.scanNoLink" = "This QR code has no subscription address or share link.";
