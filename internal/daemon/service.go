@@ -292,13 +292,9 @@ type Service struct {
 	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
 	runDeviceFallback   map[string][]string // only committed after a successful start
 	builtDeviceNetwork  string
-	// builtTUNIPv4Only and runTUNIPv4Only: whether the config built last,
-	// and the one running, leave the tunnel without IPv6 (tunIPv4Only).
-	builtTUNIPv4Only bool
-	runTUNIPv4Only   bool
-	runDeviceNetwork string
-	deviceFallbackAt time.Time // successful start or fallback refresh, guarded by mu
-	readNeighbors    func() (map[netip.Addr]string, error)
+	runDeviceNetwork    string
+	deviceFallbackAt    time.Time // successful start or fallback refresh, guarded by mu
+	readNeighbors       func() (map[netip.Addr]string, error)
 	// listLAN lists this computer's addresses on its networks (nil: the
 	// real interfaces, lanInterfaceAddrs); tests set their own.
 	listLAN func() ([]api.LANAddress, error)
@@ -1061,8 +1057,7 @@ func (s *Service) buildOnce(p *profile.Profile) (*profile.Resolved, *compile.Res
 	s.lanGW.plan = s.lanGatewayPlanFor(p)
 	s.lanBound = s.lanAuthAddrs(p)
 	s.lanSources = s.lanSourcePrefixes(p)
-	s.builtTUNIPv4Only = s.tunIPv4Only()
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, SelfUID: s.selfUID(), LANAddrs: s.lanBound, LANSources: s.lanSources, LANGateway: lanGatewayOptions(s.lanGW.plan), TUNName: s.appBlockTUNName(p), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: s.builtTUNIPv4Only, TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, SelfUID: s.selfUID(), LANAddrs: s.lanBound, LANSources: s.lanSources, LANGateway: lanGatewayOptions(s.lanGW.plan), TUNName: s.appBlockTUNName(p), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: s.tunIPv4Only(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
@@ -1390,25 +1385,13 @@ func unbuiltWarning(cause error) string {
 // mobile reports whether the daemon runs inside a phone app.
 func (s *Service) mobile() bool { return compile.Mobile(s.platform) }
 
-// tunIPv4Only reports whether the tunnel goes without an IPv6 address. A
-// computer: when it has no IPv6, or would not give the interface an IPv6
-// address. Android: when the phone's network has no global IPv6 address
-// (#520). With an IPv6 address on the VPN, Android tells apps IPv6 works
-// and they connect to IPv6 addresses, which DIRECT cannot reach from such
-// a network: the app sees its connection accepted, then dropped, and does
-// not fall back to IPv4. Without one, Android refuses IPv6 to the apps at
-// once (a VPN that sets up no IPv6 blocks it), as when Linker is off, and
-// they use IPv4. The VPN is rebuilt when the network gains or loses IPv6
-// (onNetworkLocked). Until the network is known, the tunnel keeps IPv6.
+// tunIPv4Only reports whether the tunnel goes without an IPv6 address: a
+// computer has no IPv6, or would not give the interface an IPv6 address. A
+// phone's config always has one; the VPN leaves it out itself, or refuses
+// public IPv6, while the phone's network has none (mobile/linkerkit
+// v6Watch): this daemon does not run while the phone's app is suspended.
 func (s *Service) tunIPv4Only() bool {
-	if !s.mobile() {
-		return !systemHasIPv6() || s.tunNoIPv6
-	}
-	if s.platform != PlatformAndroid {
-		return false
-	}
-	n, known := s.Network()
-	return known && n.Online() && !n.GlobalIPv6()
+	return !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6)
 }
 
 // switcher is a core that can run in the Linker Helper (core/dual).
