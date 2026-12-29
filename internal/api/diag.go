@@ -250,10 +250,15 @@ type SpeedCheck struct {
 	DNSMS     *int `json:"dns_ms,omitempty"`
 	DNSFailed bool `json:"dns_failed,omitempty"`
 	// LinkerDNSMS is the answer to a name as an app asks Linker's DNS (with
-	// fake IPs about 0).
-	LinkerDNSMS *int `json:"linker_dns_ms,omitempty"`
+	// fake IPs about 0). LinkerDNSFake: the answer was a fake IP, so the
+	// time is Linker's alone; otherwise a DNS server answered, maybe over
+	// the line, and the verdict does not judge it.
+	LinkerDNSMS   *int `json:"linker_dns_ms,omitempty"`
+	LinkerDNSFake bool `json:"linker_dns_fake,omitempty"`
 	// Line is the line in use, 10 tests (absent without one).
-	Line   *Probe            `json:"line,omitempty"`
+	Line *Probe `json:"line,omitempty"`
+	// Memory is the core's latest sample; absent when Linker is off or its
+	// process does not answer (a saved sample is not the memory now).
 	Memory *SpeedCheckMemory `json:"memory,omitempty"`
 	// SamplesMinutes is how far back GET /v1/diagnostics/samples goes.
 	SamplesMinutes int `json:"samples_minutes"`

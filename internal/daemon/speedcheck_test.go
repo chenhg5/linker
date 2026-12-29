@@ -2,8 +2,11 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +25,8 @@ type pathCore struct {
 	fakeCore
 	added, lineMS int
 	tooOld        bool
+	dnsAnswer     string        // Linker's DNS answers this (none: no answer)
+	dnsDelay      time.Duration // and takes this long
 	calls         atomic.Int32
 	wait          chan struct{}
 }
@@ -66,14 +71,23 @@ func (c *pathCore) LookupDirect(ctx context.Context, name string) ([]netip.Addr,
 }
 
 func (c *pathCore) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
-	return &core.DNSResponse{}, nil
+	time.Sleep(c.dnsDelay)
+	r := &core.DNSResponse{Rcode: "NOERROR"}
+	if c.dnsAnswer != "" {
+		r.Answers = []core.DNSRecord{{Name: name, Type: "A", Data: c.dnsAnswer}}
+	}
+	return r, nil
 }
 
-func speedService(t *testing.T, c *pathCore) *Service {
+func speedService(t *testing.T, c *pathCore, perfFile ...string) *Service {
 	t.Helper()
 	on := true
 	c.fakeCore = fakeCore{on: &on}
-	s, err := New(Config{Home: t.TempDir(), Core: c, SystemProxy: nopProxy{}})
+	cfg := Config{Home: t.TempDir(), Core: c, SystemProxy: nopProxy{}}
+	if len(perfFile) > 0 {
+		cfg.PerfFile = perfFile[0]
+	}
+	s, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,11 +136,33 @@ func TestSpeedCheck(t *testing.T) {
 	if sc, _ := s.SpeedCheck(context.Background()); sc.Verdict != "unknown" || sc.Direct.AvgMS != 25 || sc.Line == nil || sc.Through != nil {
 		t.Fatalf("too old: %+v", sc)
 	}
-	// Linker off: the network only, from this process.
-	s = speedService(t, &pathCore{})
+	// Linker off: the network only, from this process, and not the memory
+	// a tunnel saved before it ended (near the limit then).
+	file := filepath.Join(t.TempDir(), "perf-samples.json")
+	saved, _ := json.Marshal(core.PerfSamples{IntervalSeconds: 10, LimitBytes: 45 << 20, Samples: []core.PerfSample{{At: time.Now().UTC(), Used: 44 << 20, NearLimit: true}}})
+	if err := os.WriteFile(file, saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s = speedService(t, &pathCore{}, file)
 	*s.core.(*pathCore).on = false
-	if sc, _ := s.SpeedCheck(context.Background()); sc.Verdict != "off" || sc.Direct.AvgMS != 25 || sc.Line != nil || sc.Node != "" {
+	if sc, _ := s.SpeedCheck(context.Background()); sc.Verdict != "off" || sc.Direct.AvgMS != 25 || sc.Line != nil || sc.Node != "" || sc.Memory != nil {
 		t.Fatalf("off: %+v", sc)
+	}
+	// Nor while it runs but does not answer for its samples.
+	s = speedService(t, &pathCore{added: 10, lineMS: 120}, file)
+	if sc, _ := s.SpeedCheck(context.Background()); sc.Verdict != "ok" || sc.Memory != nil {
+		t.Fatalf("saved memory judged: %+v", sc)
+	}
+
+	// Linker's DNS is judged only when it answers from its fake IPs: a
+	// slow real answer came from a server, maybe over the line.
+	s = speedService(t, &pathCore{added: 10, lineMS: 120, dnsAnswer: "93.184.216.34", dnsDelay: 300 * time.Millisecond})
+	if sc, _ := s.SpeedCheck(context.Background()); sc.Verdict != "ok" || sc.LinkerDNSFake || sc.LinkerDNSMS == nil {
+		t.Fatalf("real answer judged: %+v", sc)
+	}
+	s = speedService(t, &pathCore{added: 10, lineMS: 120, dnsAnswer: "198.18.0.7", dnsDelay: 300 * time.Millisecond})
+	if sc, _ := s.SpeedCheck(context.Background()); sc.ReasonCode != "linker.dns" || !sc.LinkerDNSFake {
+		t.Fatalf("slow fake answer: %+v", sc)
 	}
 }
 
