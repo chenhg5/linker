@@ -440,6 +440,16 @@ rules:
 	if tun == nil || tun["auto_redirect"] != true || tun["stack"] != "system" || tun["strict_route"] != nil {
 		t.Fatalf("tun %v", tun)
 	}
+	// core/singbox/oneway.go marks connections with the second.
+	for name, want := range map[string]string{"input": "0x04000000", "output": "0x08000000", "reset": "0x10000000"} {
+		if got := tun["auto_redirect_"+name+"_mark"]; got != want {
+			t.Errorf("%s mark %v, want %s", name, got, want)
+		}
+	}
+	old := build(t, "mode: rule\ngateway: {enabled: true}\nrules: [\"MATCH,DIRECT\"]\n", Options{NoRedirectMarks: true})
+	if s := fmt.Sprint(old["inbounds"]); strings.Contains(s, "_mark") || !strings.Contains(s, "auto_redirect") {
+		t.Errorf("for an older Helper: %s", s)
+	}
 	if m, ok := tun["dns_mode"]; ok {
 		// Its DNS hijack answers devices whose DNS server is the router's
 		// own address (scripts/gateway-e2e); the host's lookups are kept

@@ -171,7 +171,7 @@ func helperConfigShape() *configShape {
 		"socks":  configObject("type tag listen listen_port", map[string]*configShape{"users": configList(configObject("username password", nil))}),
 		"http":   configObject("type tag listen listen_port", map[string]*configShape{"users": configList(configObject("username password", nil))}),
 		"direct": configObject("type tag listen listen_port network", nil),
-		"tun":    configObject("type tag interface_name address mtu auto_route strict_route stack route_address route_exclude_address auto_redirect include_interface exclude_interface include_package exclude_package iproute2_table_index iproute2_rule_index", nil),
+		"tun":    configObject("type tag interface_name address mtu auto_route strict_route stack route_address route_exclude_address auto_redirect auto_redirect_input_mark auto_redirect_output_mark auto_redirect_reset_mark include_interface exclude_interface include_package exclude_package iproute2_table_index iproute2_rule_index", nil),
 	})
 	// Rules have recursive logical conditions; no arbitrary options object is a
 	// leaf, even when it occurs in an array or a future rule action.
