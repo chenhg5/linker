@@ -926,20 +926,10 @@ gateway:
 - **Capture:** the core creates a TUN interface with `auto_route` and `auto_redirect`. `auto_redirect` writes its own nftables table beside the router's firewall (fw4 on OpenWrt) and removes it when the core stops. Only traffic arriving on `interfaces` is captured; the router's own traffic, the core's included, is not.
 - **DNS:** point the router's DNS server at `dns_listen` (on OpenWrt: dnsmasq forwarding to `127.0.0.1#1053`). LAN devices' DNS queries to other servers are captured too, and so are those to the router's own address. The router's own programs keep the router's DNS servers and never get fake IPs: where systemd-resolved runs, Linker takes back the DNS settings the core makes there for its interface, moments after each start. Fake IP is on, as in enhanced mode (`fake_ip: false` turns it off). The router's own lookups for Linker use the DNS server the network hands out (DHCP), not the system resolver, which would loop back through dnsmasq.
 - **Devices:** connections and request history show each device's LAN address. `exclude_mac` devices match a rule ahead of all others that sends them `DIRECT`; they still pass through the core, so they appear in the request history.
-- **Port forwards on another router:** where Linker is not the main router but a second one beside it, and the main router forwards a port to a LAN server that uses Linker as its gateway, connections from the internet to that port are reset. They reach the server without passing Linker, but the replies go through it: Linker takes them for a new connection. `exclude_mac` does not help, as it applies only after the capture. Either set that server's default gateway back to the main router, or have the kernel leave the replies alone, here for a server at `192.168.1.10` with port 443 forwarded:
+- **Beside another router:** Linker can be a second router on the LAN, with the main router forwarding a port to a LAN server that uses Linker as its gateway. Such a connection reaches the server without passing Linker, and only the replies come through it. Linker leaves TCP connections it did not see open to the kernel, which forwards the replies; the server's own connections are captured as usual. For this Linker writes a small nftables table, `linker-gateway`, when the core starts in router mode, and removes it when the core stops. It uses the system's `nft` command (package `nftables`); without it router mode works, the log has a warning, and connections to such a port are reset. ([#635](https://github.com/chenhg5/linker/issues/635))
+  A connection the kernel no longer tracks, for example after `conntrack -F`, also counts as one Linker did not see open: what the device still sends on it goes out directly, whatever the rules say, until the connection ends. New connections follow the rules.
 
-  ```
-  table inet lan-server {
-  	chain prerouting {
-  		type filter hook prerouting priority raw; policy accept;
-  		ip saddr 192.168.1.10 tcp sport 443 notrack
-  	}
-  }
-  ```
-
-  Save it to a file and load it with `nft -f <file>` as root, again after each reboot (or through the system's own nftables configuration). `tcp sport` is the port on the server, not the one on the main router. The server's own connections are still captured. ([#635](https://github.com/chenhg5/linker/issues/635))
-
-`scripts/gateway-e2e` tests it end to end in network namespaces (`make gateway-e2e`): a LAN device behind a "router" running Linker, TCP, UDP and DNS captured, Fake IP, `exclude_mac`, and a clean stop. Packaging for OpenWrt and a LAN web UI are separate steps; see [OpenWrt research](research-openwrt.md).
+`scripts/gateway-e2e` tests it end to end in network namespaces (`make gateway-e2e`): a LAN device behind a "router" running Linker, TCP, UDP and DNS captured, Fake IP, `exclude_mac`, a port the main router forwards to a LAN server, and a clean stop. Packaging for OpenWrt and a LAN web UI are separate steps; see [OpenWrt research](research-openwrt.md).
 
 ## Backup and restore
 

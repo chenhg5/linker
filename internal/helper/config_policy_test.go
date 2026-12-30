@@ -463,3 +463,15 @@ func TestHelperConfigURLFallback(t *testing.T) {
 		}
 	}
 }
+
+// Router mode's marks: the Helper takes them, and advertises that it does.
+func TestHelperConfigRedirectMarks(t *testing.T) {
+	if !slices.Contains(core.HelperFeatures, core.FeatureRedirectMarks) {
+		t.Fatal("the Helper does not advertise redirect_marks")
+	}
+	config := `{"inbounds":[{"type":"tun","tag":"tun-in","address":["172.19.0.1/30"],"auto_route":true,"auto_redirect":true,"auto_redirect_input_mark":"0x04000000","auto_redirect_output_mark":"0x08000000","auto_redirect_reset_mark":"0x10000000","include_interface":["br-lan"]}]}`
+	out, err := sanitizeConfig([]byte(config), t.TempDir(), func(p string) (string, error) { return p, nil })
+	if err != nil || strings.Count(string(out), "_mark") != 3 {
+		t.Fatalf("%v %s", err, out)
+	}
+}
