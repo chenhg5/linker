@@ -56,6 +56,13 @@ type PerfSample struct {
 	// ones do not count.
 	DNSMS      *int `json:"dns_ms,omitempty"`
 	DNSLookups int  `json:"dns_lookups"`
+	// Windows, enhanced mode: AppConns are the IPv4 TCP connections of this
+	// computer's apps routed in the interval, AppUnknown those whose app
+	// could not be found, and AppReads the reads of the system's table that
+	// looked them up (0 when sing-box looks each one up by itself).
+	AppConns   int `json:"app_conns,omitempty"`
+	AppUnknown int `json:"app_unknown,omitempty"`
+	AppReads   int `json:"app_reads,omitempty"`
 	// Up and Down are the bytes the core carried in the interval.
 	Up   uint64 `json:"up"`
 	Down uint64 `json:"down"`
@@ -80,6 +87,8 @@ type perfRec struct {
 	dnsMS, dnsN               uint16 // dnsMS: noDNS when there were no lookups
 	goroutines, conns         uint32
 	up, down                  uint64
+
+	appConns, appUnknown, appReads uint16
 }
 
 const (
@@ -108,6 +117,9 @@ func (r perfRec) sample() PerfSample {
 		DNSLookups:  int(r.dnsN),
 		Up:          r.up,
 		Down:        r.down,
+		AppConns:    int(r.appConns),
+		AppUnknown:  int(r.appUnknown),
+		AppReads:    int(r.appReads),
 	}
 	if r.dnsMS != noDNS {
 		ms := int(r.dnsMS)
@@ -121,6 +133,7 @@ func recOf(s PerfSample) perfRec {
 		at: s.At.Unix(), heapKiB: kib(s.HeapInUse), goalKiB: kib(s.HeapGoal), usedKiB: kib(s.Used),
 		gcCPU: milli(s.GCCPU), gcs: clamp16(s.GCs), dnsMS: noDNS, dnsN: clamp16(s.DNSLookups),
 		goroutines: uint32(max(0, s.Goroutines)), conns: uint32(max(0, s.Connections)), up: s.Up, down: s.Down,
+		appConns: clamp16(s.AppConns), appUnknown: clamp16(s.AppUnknown), appReads: clamp16(s.AppReads),
 	}
 	if s.Start {
 		r.flags |= recStart
@@ -144,6 +157,9 @@ type PerfSource struct {
 	Totals func() (up, down int64)
 	// DNS hands over the real lookups' times since the last call.
 	DNS *DNSTimer
+	// Apps are the app lookups since the core started: connections, those
+	// without an app, and table reads.
+	Apps func() (conns, unknown, reads int64)
 }
 
 // PerfRecorder samples its process every PerfInterval while it runs
@@ -172,6 +188,8 @@ type perfCounters struct {
 	gcCPU, busyCPU float64 // seconds
 	gcs            uint64
 	up, down       int64
+
+	appConns, appUnknown, appReads int64
 }
 
 // perfReading is one read of the runtime's metrics.
@@ -287,9 +305,14 @@ func (r *PerfRecorder) Sample() {
 	if r.src.Totals != nil {
 		up, down = r.src.Totals()
 	}
+	var appConns, appUnknown, appReads int64
+	if r.src.Apps != nil {
+		appConns, appUnknown, appReads = r.src.Apps()
+	}
 	r.mu.Lock()
 	now := r.now()
-	cur := perfCounters{at: now, gcCPU: rd.gcCPU, busyCPU: rd.totalCPU - rd.idleCPU, gcs: rd.gcs, up: up, down: down}
+	cur := perfCounters{at: now, gcCPU: rd.gcCPU, busyCPU: rd.totalCPU - rd.idleCPU, gcs: rd.gcs, up: up, down: down,
+		appConns: appConns, appUnknown: appUnknown, appReads: appReads}
 	prev, have := r.prev, r.havePrev
 	r.prev, r.havePrev = cur, true
 	if !have {
@@ -316,6 +339,9 @@ func (r *PerfRecorder) Sample() {
 		s.GCs = int(cur.gcs - prev.gcs)
 	}
 	s.Up, s.Down = delta(cur.up, prev.up), delta(cur.down, prev.down)
+	s.AppConns = int(delta(cur.appConns, prev.appConns))
+	s.AppUnknown = int(delta(cur.appUnknown, prev.appUnknown))
+	s.AppReads = int(delta(cur.appReads, prev.appReads))
 	if r.src.DNS != nil {
 		if med, n := r.src.DNS.take(); n > 0 {
 			s.DNSMS, s.DNSLookups = &med, n
