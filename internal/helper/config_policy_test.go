@@ -448,3 +448,18 @@ func TestHelperConfigIPv6OffNoDrop(t *testing.T) {
 		t.Fatal("no_drop taken on an inbound")
 	}
 }
+
+// Automatic groups with a test URL of their own: the Helper takes the
+// second one, and advertises that it does.
+func TestHelperConfigURLFallback(t *testing.T) {
+	if !slices.Contains(core.HelperFeatures, core.FeatureURLFallback) {
+		t.Fatal("the Helper does not advertise url_fallback")
+	}
+	for _, typ := range []string{"urltest", core.TypeSmart} {
+		config := `{"outbounds":[{"type":"socks","tag":"hk","server":"10.0.0.1","server_port":1080},{"type":"` + typ + `","tag":"Auto","outbounds":["hk"],"url":"http://own.example/204","fallback_url":"https://test.example/204"}]}`
+		out, err := sanitizeConfig([]byte(config), t.TempDir(), func(p string) (string, error) { return p, nil })
+		if err != nil || !strings.Contains(string(out), "fallback_url") {
+			t.Fatalf("%s: %v %s", typ, err, out)
+		}
+	}
+}

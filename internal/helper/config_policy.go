@@ -161,7 +161,7 @@ func helperConfigShape() *configShape {
 	// the same config, named by tag.
 	outbounds[core.TypeDNSTT] = configObject("type tag domain public_key resolver", nil)
 	for _, typ := range strings.Fields("selector urltest linker-fallback linker-load-balance linker-smart") {
-		outbounds[typ] = configObject("type tag outbounds default url interval idle_timeout tolerance timeout strategy interrupt_exist_connections", nil)
+		outbounds[typ] = configObject("type tag outbounds default url fallback_url interval idle_timeout tolerance timeout strategy interrupt_exist_connections", nil)
 	}
 	inbound := configVariants(map[string]*configShape{
 		// The isolated Linux TUN acceptance server also uses this basic inbound.
