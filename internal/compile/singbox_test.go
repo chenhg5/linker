@@ -440,6 +440,12 @@ rules:
 	if tun == nil || tun["auto_redirect"] != true || tun["stack"] != "system" || tun["strict_route"] != nil {
 		t.Fatalf("tun %v", tun)
 	}
+	if m, ok := tun["dns_mode"]; ok {
+		// Its DNS hijack answers devices whose DNS server is the router's
+		// own address (scripts/gateway-e2e); the host's lookups are kept
+		// off the TUN by core/singbox/resolved.go (#632).
+		t.Errorf("dns_mode is %v, want sing-tun's default (hijack)", m)
+	}
 	if fmt.Sprint(tun["include_interface"]) != "[br-lan wlan0]" {
 		t.Fatalf("tun interfaces %v", tun)
 	}

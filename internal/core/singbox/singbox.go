@@ -397,6 +397,9 @@ func (c *Core) startLocked(rest, same []byte, lims map[string]core.Limit) error 
 	c.tunRelease, release = release, func() {}
 	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, closed, ctx, notes
 	c.runConfig, c.runLimits = same, lims
+	if c.platform == nil {
+		startKeepHostDNS(ctx, opts)
+	}
 	return nil
 }
 
