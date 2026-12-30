@@ -193,12 +193,7 @@ func (s *smart) poke() {
 
 // noneGoodLocked: no member works, as far as the group knows.
 func (s *smart) noneGoodLocked(scores []smartScore) bool {
-	for i, sc := range scores {
-		if sc.Known && !sc.Down && !s.hist[i].silent {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(scores, func(sc smartScore) bool { return sc.Known && !sc.Down })
 }
 
 // retestLocked checks every member again when a connection finds none that
@@ -306,12 +301,16 @@ func (s *smart) check(ctx context.Context, all bool) {
 		s.checking, s.checked = false, s.now()
 		s.mu.Unlock()
 	}()
-	if !s.checkRound(ctx, set, link) {
+	passed, done := s.checkRound(ctx, set, link)
+	if !done {
 		return
 	}
 	s.mu.Lock()
 	other := s.other
-	if other == "" || other == link || !s.noneGoodLocked(s.scoresLocked(s.now())) {
+	// By the checks alone when they covered every member: a connection that
+	// got through meanwhile says nothing about the URL.
+	allFailed := !passed && (len(set) == len(s.members) || s.noneGoodLocked(s.scoresLocked(s.now())))
+	if other == "" || other == link || !allFailed {
 		s.decideLocked(s.now())
 		s.mu.Unlock()
 		return
@@ -320,12 +319,12 @@ func (s *smart) check(ctx context.Context, all bool) {
 	s.mu.Unlock()
 	// Every member fails link. The URL may be what does not answer: try the
 	// other one, and keep to it when a member passes.
-	if !s.checkRound(ctx, set, other) {
+	if passed, done = s.checkRound(ctx, set, other); !done {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.noneGoodLocked(s.scoresLocked(s.now())) {
+	if passed {
 		s.link, s.other = other, link
 		s.logger.Warn("every member fails the test URL in use; testing with the other one (the group's own or Linker's)")
 	}
@@ -333,8 +332,8 @@ func (s *smart) check(ctx context.Context, all bool) {
 }
 
 // checkRound tests the members in set against link and records each result
-// as it comes; false when ctx ended first.
-func (s *smart) checkRound(ctx context.Context, set []int, link string) bool {
+// as it comes. passed: a member passed; done: ctx did not end first.
+func (s *smart) checkRound(ctx context.Context, set []int, link string) (passed, done bool) {
 	type result struct {
 		i   int
 		ms  uint16
@@ -369,7 +368,7 @@ func (s *smart) checkRound(ctx context.Context, set []int, link string) bool {
 	for range set {
 		r := <-results
 		if ctx.Err() != nil {
-			return false
+			return passed, false
 		}
 		s.mu.Lock()
 		now := s.now()
@@ -380,6 +379,7 @@ func (s *smart) checkRound(ctx context.Context, set []int, link string) bool {
 				s.history.DeleteURLTestHistory(tag)
 			}
 		} else {
+			passed = true
 			s.hist[r.i].add(smartResult{at: now, ok: true, ms: int(r.ms), test: true})
 			if s.history != nil {
 				s.history.StoreURLTestHistory(tag, &adapter.URLTestHistory{Time: now, Delay: r.ms})
@@ -388,7 +388,7 @@ func (s *smart) checkRound(ctx context.Context, set []int, link string) bool {
 		s.decideUrgentLocked(now)
 		s.mu.Unlock()
 	}
-	return true
+	return passed, true
 }
 
 // scoresLocked scores every member now.

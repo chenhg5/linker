@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sagernet/sing-box/adapter"
+
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 )
@@ -292,5 +294,66 @@ func TestNestedURLTestLeavesAFailedLine(t *testing.T) {
 	}
 	if got := b.using(t); got != was {
 		t.Fatalf("after a speed test: using %q, want %q", got, was)
+	}
+}
+
+// A smart group leaves a member whose health check failed even when the
+// member's server still accepts connections: only a reply, or a check that
+// passes, brings it back.
+func TestSmartFailedCheckOutlastsADial(t *testing.T) {
+	g := newTestSmart(t, newDestMember("first", fast), newDestMember("A", fast))
+	now := g.now()
+	g.mu.Lock()
+	g.cur = 0
+	g.hist[0].add(smartResult{at: now, test: true})
+	g.hist[0].add(smartResult{at: now, ok: true, ms: 1, dialed: true})
+	g.hist[1].add(smartResult{at: now, ok: true, ms: 50, test: true})
+	g.decideLocked(now)
+	if g.cur != 1 {
+		t.Errorf("stays on %s after its check failed", g.tags[g.cur])
+	}
+	g.mu.Unlock()
+	g.confirm(nil, 0)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if d, code, _ := g.hist[0].down(); d {
+		t.Errorf("down (%s) after a reply", code)
+	}
+}
+
+// Every check against the group's URL fails while a real connection gets a
+// reply: the group still tests with Linker's URL from then on.
+func TestSmartFallsBackWhileInUse(t *testing.T) {
+	g := newTestSmart(t, newDestMember("A", fast), newDestMember("B", fast))
+	g.link, g.other = "own", "linker"
+	g.urlTest = func(_ context.Context, link string, _ adapter.Outbound) (uint16, error) {
+		g.confirm(nil, 0) // a reply through A, any time
+		if link == "own" {
+			return 0, io.EOF
+		}
+		return 20, nil
+	}
+	g.hist[0].add(smartResult{at: g.now(), ok: true, ms: 1, dialed: true})
+	for range 50 {
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					g.confirm(nil, 0)
+				}
+			}
+		}()
+		g.check(context.Background(), true)
+		close(stop)
+		<-done
+		if g.link != "linker" || g.other != "own" {
+			t.Fatalf("testing with %q", g.link)
+		}
+		g.link, g.other = "own", "linker"
 	}
 }
