@@ -791,6 +791,9 @@ func New(cfg Config) (*Service, error) {
 		// Auto, once a speed-picked select group) is dropped.
 		if s.st.Selected != nil {
 			s.st.Selected = selectOnly(p, s.st.Selected)
+			if s.pruneSelections(nil, p, nil) { // left behind by earlier versions
+				s.saveState()
+			}
 		}
 	}
 	s.notes.settings = maps.Clone(s.st.Notifications)
@@ -1243,6 +1246,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	case !s.restoring:
 		s.rulesChanged(p)
 	}
+	old := s.prof
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
 	if views.changedState(s) {
 		s.saveState() // the module list follows the profile's subscriptions
@@ -1250,7 +1254,8 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
 	ch.Applied = true
-	if s.core.Running() {
+	running := s.core.Running()
+	if running {
 		// Capture the person's picks while the overlay in force until now
 		// still says which live picks were a network policy's.
 		cur := s.netOv
@@ -1259,6 +1264,12 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 			s.captureSelection()
 		}
 		s.netOv = cur
+	}
+	// After the capture: the running core still has the groups p drops.
+	if s.pruneSelections(old, p, r) {
+		s.saveState()
+	}
+	if running {
 		// Selections captured just now go into the reloaded config.
 		_, _, cfg, err = s.build(p)
 		if err == nil {
