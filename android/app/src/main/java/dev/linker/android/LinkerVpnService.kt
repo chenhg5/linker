@@ -93,7 +93,7 @@ class LinkerVpnService : VpnService() {
             return
         }
         try {
-            tunnel = Linkerkit.startTunnel(filesDir.absolutePath, CorePlatform())
+            tunnel = Linkerkit.startTunnelOn(filesDir.absolutePath, startAddresses(), CorePlatform())
             VpnState.setWanted(this, true)
             WidgetState.setRunning(this, true)
             saveSystemState()
@@ -142,6 +142,17 @@ class LinkerVpnService : VpnService() {
         VpnState.setSystem(this, null)
         closeTun()
         super.onDestroy()
+    }
+
+    /**
+     * The addresses of the network the VPN starts on, "" when not known
+     * (offline, or another VPN still runs): the core reports changes later.
+     */
+    private fun startAddresses(): String {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val n = cm.activeNetwork ?: return ""
+        if (cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != false) return ""
+        return cm.getLinkProperties(n)?.let { addressesJSON(it) } ?: ""
     }
 
     /** Always-on and lockdown, for Settings (Android 10+ can say). */
@@ -289,6 +300,8 @@ class LinkerVpnService : VpnService() {
                     // The core's "local" DNS server asks these: Go cannot
                     // read Android's resolvers itself.
                     l.updateDNSServers(dnsJSON(lp))
+                    // The VPN goes without IPv6 while this network has none.
+                    l.updateAddresses(addressesJSON(lp))
                     l.updateDefaultInterface(name, metered, false)
                 }
 
@@ -354,6 +367,9 @@ class LinkerVpnService : VpnService() {
         private const val NOTIFICATION_ID = 1
         private const val NOTICE_ID = 2
         private const val TAG = "LinkerVpn"
+
+        private fun addressesJSON(lp: LinkProperties): String =
+            JSONArray(lp.linkAddresses.map { "${it.address.hostAddress?.substringBefore('%')}/${it.prefixLength}" }).toString()
 
         /** Calls add with each "address/bits" of a; true if there was any. */
         private fun addPrefixes(a: JSONArray?, add: (String, Int) -> Unit): Boolean {
