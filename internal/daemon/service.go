@@ -409,6 +409,11 @@ type Service struct {
 	resetMu   sync.Mutex
 	coreUpAt  time.Time
 	lastReset time.Time
+	// runInterface is the default interface when the core last started, or
+	// "" when it was not known (guarded by mu); rebinds is set where a
+	// change of it starts the core again (rebindLocked).
+	runInterface string
+	rebinds      bool
 	// platform is Config.Platform.
 	platform string
 	netOv    netOverlay
@@ -665,6 +670,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	s.linkerCLI = cfg.LinkerCLI
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
+	s.rebinds = !s.mobile() && runtime.GOOS == "darwin"
 	s.perfFile = cfg.PerfFile
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {
