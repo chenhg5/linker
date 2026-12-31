@@ -73,7 +73,7 @@ func StartTunnelOn(dir, addrsJSON string, p Platform) (*Tunnel, error) {
 	case "ios":
 		debug.SetMemoryLimit(MemoryLimit)
 		debug.SetGCPercent(50)
-		t.v6 = newV6Watch(dir, t.reloadV6)
+		t.v6 = newV6Watch(dir, func() { _ = t.Restart() })
 		pl.onDefault = t.v6.defaultInterface
 	case "android":
 		t.watchAndroidV6(pl, addrsJSON)
@@ -84,7 +84,7 @@ func StartTunnelOn(dir, addrsJSON string, p Platform) (*Tunnel, error) {
 // watchAndroidV6 has the VPN go without IPv6 while the network, as pl
 // reports it, has none.
 func (t *Tunnel) watchAndroidV6(pl *platform, addrsJSON string) {
-	t.v6 = newV6Watch(t.dir, t.reloadV6)
+	t.v6 = newV6Watch(t.dir, func() { _ = t.Restart() })
 	t.v6.without = withoutTUNIPv6
 	t.v6.startsOn(parseAddrs(addrsJSON))
 	pl.onAddrs = t.v6.network
@@ -151,13 +151,15 @@ func (t *Tunnel) startCore(cfg []byte) error {
 	return t.core.Start(cfg)
 }
 
-// reloadV6 restarts the core from its config when the network gained or
-// lost IPv6, on the lines picked since it started.
-func (t *Tunnel) reloadV6() {
+// Restart starts the core again on the config it runs and the lines picked
+// since, and has the platform open the tunnel again: the network gained or
+// lost IPv6, or the tunnel's routes change (Android: a hotspot started).
+// It does nothing when no core runs.
+func (t *Tunnel) Restart() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.cfg == nil || !t.core.Running() {
-		return
+		return nil
 	}
 	cfg := t.cfg
 	for g, m := range t.pick {
@@ -165,7 +167,7 @@ func (t *Tunnel) reloadV6() {
 			cfg = next
 		}
 	}
-	_ = t.startCore(cfg)
+	return t.startCore(cfg)
 }
 
 // Running reports whether the core runs: after a Reload that failed, the
@@ -223,7 +225,7 @@ func (c tunnelCore) Start(cfg []byte) error {
 	return c.t.startCore(cfg)
 }
 
-// Select also keeps the pick for a restart of the tunnel's own (reloadV6).
+// Select also keeps the pick for a restart of the tunnel's own (Restart).
 func (c tunnelCore) Select(group, member string) error {
 	c.t.mu.Lock()
 	defer c.t.mu.Unlock()

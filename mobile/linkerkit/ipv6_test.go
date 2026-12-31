@@ -160,7 +160,7 @@ func TestTunnelFollowsIPv6(t *testing.T) {
 
 	c := singbox.New()
 	tun := &Tunnel{dir: dir}
-	tun.v6 = newV6Watch(dir, tun.reloadV6)
+	tun.v6 = newV6Watch(dir, func() { _ = tun.Restart() })
 	if _, err := tun.start(c); err != nil {
 		t.Fatal(err)
 	}
