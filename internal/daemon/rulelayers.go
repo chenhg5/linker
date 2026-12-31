@@ -82,6 +82,8 @@ func (s *Service) startCore(cfg []byte) error {
 	s.resetMu.Lock()
 	s.coreUpAt = s.now()
 	s.resetMu.Unlock()
+	n, _ := s.Network()
+	s.runInterface = n.Interface
 	s.refreshAppBlockPermitLocked() // a new TUN: let blocked apps through it
 	s.runSetFiles = setFiles
 	s.noteGeoSets(s.builtGeo)
