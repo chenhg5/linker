@@ -57,7 +57,9 @@ type Core struct {
 	closed *closedLog   // numbers totals' closed connections (ClosedConnections)
 	notes  *connNotes   // failure reasons and direct destinations (noteTracker)
 	owner  *ownerLookup // apps looked up after routing (noteTracker), or nil
-	ctx    context.Context
+	// apps finds enhanced mode's apps on Windows (appLookup), else nil.
+	apps atomic.Pointer[appLookup]
+	ctx  context.Context
 	// platform, when set, is the host's platform interface (the iOS
 	// Packet Tunnel): it opens the TUN interface and watches the default
 	// network for the core.
@@ -254,6 +256,11 @@ func discard(ctx context.Context, b *box.Box, cancel context.CancelFunc) error {
 func (c *Core) baseContext() context.Context {
 	local, _ := c.platform.(LocalDNS)
 	ctx := boxContext(core.WithDNSTimer(context.Background(), c.dnsTimer()), local)
+	if c.platform == nil {
+		if l := newAppLookup(); l != nil {
+			ctx = service.ContextWith[*appLookup](ctx, l) // one per box (newTUN)
+		}
+	}
 	if c.platform != nil {
 		ctx = service.ContextWith[adapter.PlatformInterface](ctx, c.platform)
 	}
@@ -373,6 +380,10 @@ func (c *Core) startLocked(rest, same []byte, lims map[string]core.Limit) error 
 	// After totals: notes why connections failed and where direct ones went.
 	notes := newConnNotes()
 	b.Router().AppendTracker(checkAware{&noteTracker{notes: notes, owner: owner, open: func(id uuid.UUID) bool { return totals.Connection(id) != nil }}})
+	apps := service.FromContext[*appLookup](ctx)
+	if apps != nil {
+		b.Router().AppendTracker(checkAware{appCounter{apps}})
+	}
 	// Last: listeners' speed limits wrap what the others hand on.
 	c.limits.setAll(lims)
 	b.Router().AppendTracker(checkAware{&limitTracker{limits: c.limits}})
@@ -389,6 +400,7 @@ func (c *Core) startLocked(rest, same []byte, lims map[string]core.Limit) error 
 		return fmt.Errorf("sing-box start: %w", err)
 	}
 	c.owner = owner
+	c.apps.Store(apps)
 	c.tunRelease, release = release, func() {}
 	c.oneWayStop = oneWayStop
 	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, closed, ctx, notes
@@ -412,6 +424,7 @@ func (c *Core) stopLocked() error {
 		return nil
 	}
 	err := c.box.Close()
+	c.apps.Store(nil)
 	c.owner.Close()
 	c.cancel()
 	if c.tunRelease != nil {

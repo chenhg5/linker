@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/adapter/inbound"
 	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/common/urltest"
 	C "github.com/sagernet/sing-box/constant"
@@ -82,7 +83,9 @@ func boxContext(ctx context.Context, localDNS LocalDNS) context.Context {
 	}
 	endpoints := include.EndpointRegistry()
 	registerAmneziaWG(endpoints)
-	return box.Context(ctx, include.InboundRegistry(), outbounds, endpoints,
+	inbounds := include.InboundRegistry()
+	inbound.Register[option.TunInboundOptions](inbounds, C.TypeTun, newTUN)
+	return box.Context(ctx, inbounds, outbounds, endpoints,
 		dnsTransports, include.ServiceRegistry(), include.CertificateProviderRegistry())
 }
 
