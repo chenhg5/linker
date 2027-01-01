@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.8.5
+
+**Downloads.**
+- **Windows:** [`Linker_v0.8.5_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.8.5/Linker_v0.8.5_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.8.5_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.8.5/Linker_v0.8.5_macos.dmg)
+- **Android:** the Android app has releases of its own: [Linker for Android](https://github.com/chenhg5/linker/releases/tag/android-v1.0.0). This release has no APKs.
+- **All files:** `Linker_v0.8.5_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.8.5_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.8.5_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.8.5_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.8.5_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). The `linker_v0.8.5_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+Fixes enhanced mode on macOS failing to start for good after a network service was deleted.
+
+- **macOS, enhanced mode stuck on "not connected" after a network service was deleted:** if a network service (for example a VPN configuration, or one added by a VPN app that was then uninstalled) was removed while enhanced mode was on, the Linker Helper could not put back that service's DNS. It then refused to start enhanced mode again, with "networksetup -getdnsservers failed: exit status 4", until its DNS record was deleted by hand. A service that no longer exists now counts as nothing to restore: the other services get their DNS back and enhanced mode starts again, also when an earlier version left such a record. A service that only seems gone because you switched network location keeps its original DNS and gets it back when you switch back. This needs the updated **Linker Helper**: when Linker asks, choose **Update now** on Home. (#649)
+- **Linker Helper diagnostics:** the diagnostics report and the Helper log (`linker helper log`) now say how many files the Linker Helper has open and the most it may have, on macOS and Linux, so a leak like the one fixed in v0.8.3 shows before it fails. (#644)
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.8.5_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.8.5/Linker_v0.8.5_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.8.5_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.8.5/Linker_v0.8.5_macos.dmg)
+- **安卓：** 安卓版单独发布：[Linker 安卓版](https://github.com/chenhg5/linker/releases/tag/android-v1.0.0)。这一版里没有 APK。
+- **全部文件：** `Linker_v0.8.5_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.8.5_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.8.5_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.8.5_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.8.5_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`linker_v0.8.5_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+修复 macOS 上删除网络服务后增强模式再也无法启动的问题。
+
+- **macOS 删除网络服务后增强模式一直「未连接」：** 如果在增强模式开着的时候删除了某个网络服务（比如一个 VPN 配置，或卸载了会添加网络服务的 VPN App），Linker Helper 没法恢复这个服务的 DNS，之后就一直拒绝再开启增强模式，报 "networksetup -getdnsservers failed: exit status 4"，只能手动删掉它的 DNS 记录。现在已不存在的服务会被当作无需恢复：其余服务照常恢复 DNS，增强模式可以重新开启，旧版本留下的这类记录也会被清理。如果服务只是因为切换了「网络位置」而看不到，会保留它原来的 DNS，切回去时再恢复。需要更新后的 **Linker Helper**：Linker 提示时，在首页选「立即更新」。(#649)
+- **Linker Helper 诊断信息：** 诊断报告和 Helper 日志（`linker helper log`）现在会写出 Linker Helper 打开的文件数和上限（macOS 和 Linux），像 v0.8.3 修复的那种泄漏在出问题前就能看出来。(#644)
+
 ## v0.8.4
 
 **Downloads.**
