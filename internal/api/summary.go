@@ -245,6 +245,10 @@ const (
 	ReasonFakeIPFilterTooMany = "settings.fake_ip_filter_too_many" // count, max
 	ReasonFakeIPFilterEntry   = "settings.fake_ip_filter_entry"    // entry
 	ReasonFakeIPFilterRuleSet = "settings.fake_ip_filter_rule_set" // entry, name
+	// tun_exclude_address or system_proxy_bypass refused.
+	ReasonTUNExcludeEntry  = "settings.tun_exclude_entry"  // entry
+	ReasonProxyBypassEntry = "settings.proxy_bypass_entry" // entry
+	ReasonBypassTooMany    = "settings.bypass_too_many"    // count, max
 	// Encrypted backups.
 	ReasonImportBackup          = "import.linker_backup"    // the file to import is a Linker backup: restore it instead
 	ReasonBackupEncrypted       = "backup.encrypted"        // the backup is encrypted: give its passphrase
@@ -273,6 +277,7 @@ var Reasons = map[string][]string{
 	ReasonListenInvalid: {"setting", "addr"}, ReasonListenConflict: {"setting", "other", "port"}, ReasonListenNotLocal: {"setting", "addr"}, ReasonLANAuth: nil,
 	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
 	ReasonFakeIPFilterTooMany: {"count", "max"}, ReasonFakeIPFilterEntry: {"entry"}, ReasonFakeIPFilterRuleSet: {"entry", "name"},
+	ReasonTUNExcludeEntry: {"entry"}, ReasonProxyBypassEntry: {"entry"}, ReasonBypassTooMany: {"count", "max"},
 	ReasonImportBackup: nil, ReasonBackupEncrypted: nil, ReasonBackupPassphrase: nil, ReasonBackupDamaged: nil, ReasonBackupNotApplied: {"detail"}, ReasonBackupPassphraseShort: {"min"}, ReasonBackupNoPassphrase: nil,
 	ReasonWebDAVUnauthorized: nil, ReasonWebDAVForbidden: nil,
 	ReasonAssistantNotSetup: nil, ReasonAssistantDisabled: nil, ReasonAssistantLANOff: nil, ReasonAssistantKeyInvalid: {"status"},

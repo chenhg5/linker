@@ -490,12 +490,14 @@ func (c *Client) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
 
 // SetSystemProxy implements core.SystemProxySetter. A Helper without
 // core.FeatureSystemProxy does not serve it (errNoPath).
-func (c *Client) SetSystemProxy(ctx context.Context, on bool, host string, port int) error {
+func (c *Client) SetSystemProxy(ctx context.Context, on bool, host string, port int, bypass []string) error {
 	return c.call(ctx, "/system-proxy", struct {
 		Enabled bool   `json:"enabled"`
 		Host    string `json:"host"`
 		Port    int    `json:"port"`
-	}{on, host, port}, nil)
+		// Left out when empty: an older Helper refuses it.
+		Bypass []string `json:"bypass,omitempty"`
+	}{on, host, port, bypass}, nil)
 }
 
 // HelperFeatures are what the helper can do (core.HelperFeatures); none

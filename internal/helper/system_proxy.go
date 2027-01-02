@@ -3,6 +3,7 @@ package helper
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -21,7 +22,9 @@ import (
 // The caller gives only whether it is on and Linker's own address:
 //   - the address is one of this computer's and a port, so the system can
 //     only be pointed at a program on this computer;
-//   - the bypass list and the settings changed are the Helper's own;
+//   - the bypass list is the built-in one plus hosts and ranges
+//     sysproxy.ValidBypass takes, never "everything"; the settings changed
+//     are the Helper's own;
 //   - turning it off clears only settings that point at the address the
 //     Helper set last. Any other proxy stays, also one at the address
 //     Linker names: someone else may have set it.
@@ -30,7 +33,7 @@ import (
 // is every account's.
 type systemProxy struct {
 	dir       string
-	enable    func(host string, port int) error
+	enable    func(host string, port int, bypass ...string) error
 	disableAt func(servers ...string) error
 	get       func() (sysproxy.Status, error)
 	local     func(netip.Addr) bool // an address of this computer
@@ -90,15 +93,27 @@ func parseLocalServer(host string, port int) (netip.Addr, error) {
 	return a.Unmap(), nil
 }
 
+// maxBypass is how many bypass entries a request may carry; the profile
+// takes as many (profile.MaxBypassEntries).
+const maxBypass = 200
+
 var (
 	errNotLocal = errors.New("the Linker Helper only points the system proxy at this computer")
 	errNotOurs  = errors.New("the Linker Helper did not set this system proxy, so it leaves it on")
 )
 
-func (p *systemProxy) set(host string, port int) error {
+func (p *systemProxy) set(host string, port int, bypass []string) error {
 	a, err := parseLocalServer(host, port)
 	if err != nil {
 		return err
+	}
+	if len(bypass) > maxBypass {
+		return fmt.Errorf("at most %d bypass entries", maxBypass)
+	}
+	for _, b := range bypass {
+		if !sysproxy.ValidBypass(b) {
+			return fmt.Errorf("bypass entry %q is not a host, an address or a range", b)
+		}
 	}
 	if !p.local(a) {
 		return errNotLocal
@@ -110,7 +125,7 @@ func (p *systemProxy) set(host string, port int) error {
 	if err := savePrivate(p.recordPath(), proxyRecord{Server: server}); err != nil {
 		return err
 	}
-	if err := p.enable(a.String(), port); err != nil {
+	if err := p.enable(a.String(), port, bypass...); err != nil {
 		// Some services may be set already: take those back, so none is
 		// left pointing at a Linker that thinks its proxy is off.
 		if cerr := p.disableAt(servers(server, before)...); cerr != nil {
@@ -174,21 +189,25 @@ func (p *systemProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q struct {
-		Enabled *bool  `json:"enabled"`
-		Host    string `json:"host"`
-		Port    int    `json:"port"`
+		Enabled *bool    `json:"enabled"`
+		Host    string   `json:"host"`
+		Port    int      `json:"port"`
+		Bypass  []string `json:"bypass"`
 	}
-	d := json.NewDecoder(io.LimitReader(r.Body, 1024))
+	d := json.NewDecoder(io.LimitReader(r.Body, 64<<10) /* 200 names of 253 bytes */)
 	d.DisallowUnknownFields()
 	if d.Decode(&q) != nil || q.Enabled == nil || d.Decode(new(any)) != io.EOF {
-		fail(http.StatusBadRequest, "expected only enabled, host and port")
+		fail(http.StatusBadRequest, "expected only enabled, host, port and bypass")
 		return
 	}
-	do, verb := p.clear, "off"
+	var err error
+	verb := "off"
 	if *q.Enabled {
-		do, verb = p.set, "on"
+		verb, err = "on", p.set(q.Host, q.Port, q.Bypass)
+	} else {
+		err = p.clear(q.Host, q.Port)
 	}
-	if err := do(q.Host, q.Port); err != nil {
+	if err != nil {
 		log.Printf("linker helper: system proxy %s: %v", verb, err)
 		fail(http.StatusInternalServerError, err.Error())
 		return

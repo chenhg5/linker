@@ -389,9 +389,10 @@ type HelperLogReader interface {
 // SystemProxySetter is implemented by the Linker Helper's client (and by
 // cores that pass it on) when the Helper has FeatureSystemProxy: it points
 // the system proxy at Linker's own address host:port, or turns off the
-// settings that point there.
+// settings that point there. bypass are the person's own hosts to leave out
+// (only with FeatureSystemProxyBypass).
 type SystemProxySetter interface {
-	SetSystemProxy(ctx context.Context, on bool, host string, port int) error
+	SetSystemProxy(ctx context.Context, on bool, host string, port int, bypass []string) error
 }
 
 // HelperLogs are the ends of the Linker Helper's logs in its folder: no

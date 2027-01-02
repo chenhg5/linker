@@ -30,6 +30,8 @@ export const words = {
   hotkeys: "hotkey shortcut keyboard keys 快捷键 快速鍵 热键 熱鍵 键盘 鍵盤 горячие клавиши сочетание клавиатура کلید میان‌بر صفحه‌کلید",
   dns: "dns resolver doh nameserver resolve domain leak 域名 網域 解析 泄漏 洩漏 домен домены разрешение утечка резолвер دامنه نشت",
   hosts: "hosts host override 解析 自定义 自訂 переопределение свои میزبان",
+  proxybypass: "system proxy bypass exclude no proxy skip list 系统代理 系統代理 绕过 繞過 白名单 白名單 不走代理 例外 системный прокси исключения обход без прокси پروکسی سیستم دور زدن استثنا",
+  tunexclude: "tun exclude route address range cidr ip subnet vpn bypass skip 增强 增強 排除 绕过 繞過 网段 網段 路由 исключить диапазон адреса подсеть обход محدوده نشانی زیرشبکه مستثنا دور زدن",
   fakeip: "fakeip fake-ip fake ip filter dns nas 真实 真實 ip настоящий реальный ip آی‌پی واقعی جعلی",
   ipv6: "v6 ip6 ipv6",
   stack: "tun stack gvisor system mixed 协议栈 協定棧 堆叠 стек پشته",

@@ -45,36 +45,46 @@ function Field({ value, onCommit, label, width = "w-48", placeholder }: { value:
   );
 }
 
-// FakeIPFilter edits fake_ip_filter, one entry per line; saved as a
-// whole, so the daemon checks every line and names a bad one.
-function FakeIPFilter({ value, busy, save }: { value: string[]; busy: boolean; save: (v: string[]) => Promise<boolean> }) {
+// ListEditor edits a list setting, one entry per line; saved as a whole, so
+// the daemon checks every line and names a bad one. name marks it for tests.
+function ListEditor({ name, title, hint, placeholder, value, busy, save }: { name: string; title: string; hint: React.ReactNode; placeholder: string; value: string[]; busy: boolean; save: (v: string[]) => Promise<boolean> }) {
   const { t } = useT();
   const joined = value.join("\n");
   const [draft, setDraft] = useState(joined);
-  useEffect(() => setDraft(joined), [joined]);
+  // What was sent stays in the box when the daemon refuses it, to correct.
+  const sent = useRef<string | null>(null);
+  useEffect(() => setDraft(sent.current ?? joined), [joined]);
+  const edit = (v: string) => {
+    sent.current = null;
+    setDraft(v);
+  };
+  const submit = async () => {
+    sent.current = draft;
+    if (await save(lines)) sent.current = null;
+  };
   const lines = draft.split("\n").map((l) => l.trim()).filter(Boolean);
   const dirty = lines.join("\n") !== joined;
   return (
-    <div className="border-b border-line/60 px-5 py-3.5" data-fake-ip-filter>
-      <div className="font-medium">{t("set.fakeIPFilter")}</div>
-      <div className="mt-0.5 text-[12px] text-muted">{t("set.fakeIPFilter.hint")}</div>
+    <div className="border-b border-line/60 px-5 py-3.5" data-list-setting={name}>
+      <div className="font-medium">{title}</div>
+      <div className="mt-0.5 text-[12px] text-muted">{hint}</div>
       <textarea
         className="field mt-2 h-28 w-full resize-y font-mono text-[12px]"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder={"+.example.com\ntime.apple.com\ngeosite:apple"}
-        aria-label={t("set.fakeIPFilter")}
+        onChange={(e) => edit(e.target.value)}
+        placeholder={placeholder}
+        aria-label={title}
         spellCheck={false}
       />
       <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-muted">
         <span>{t("set.fakeIPFilter.count", { n: lines.length })}</span>
         <span className="flex gap-2">
           {dirty && (
-            <button className="btn-ghost" disabled={busy} onClick={() => setDraft(joined)}>
+            <button className="btn-ghost" disabled={busy} onClick={() => edit(joined)}>
               {t("set.fakeIPFilter.reset")}
             </button>
           )}
-          <button className="btn-primary" disabled={busy || !dirty} onClick={() => save(lines)} data-fake-ip-filter-save>
+          <button className="btn-primary" disabled={busy || !dirty} onClick={submit} data-list-setting-save>
             {t("set.fakeIPFilter.save")}
           </button>
         </span>
@@ -759,8 +769,29 @@ export default function Settings() {
             <Listeners />
           </Findable>
           <Findable text={[t("set.fakeIPFilter"), t("set.fakeIPFilter.hint"), words.fakeip]}>
-            <FakeIPFilter value={s.fake_ip_filter ?? []} busy={busy} save={(v) => save({ fake_ip_filter: v })} />
+            <ListEditor
+              name="fake_ip_filter"
+              title={t("set.fakeIPFilter")}
+              hint={t("set.fakeIPFilter.hint")}
+              placeholder={"+.example.com\ntime.apple.com\ngeosite:apple"}
+              value={s.fake_ip_filter ?? []}
+              busy={busy}
+              save={(v) => save({ fake_ip_filter: v })}
+            />
           </Findable>
+          {s.system_proxy_bypass && !!status?.system_proxy && (
+            <Findable text={[t("set.proxyBypass"), t("set.proxyBypass.hint"), words.proxybypass]}>
+              <ListEditor
+                name="system_proxy_bypass"
+                title={t("set.proxyBypass")}
+                hint={t("set.proxyBypass.hint")}
+                placeholder={"*.corp.example\n10.20.0.0/16"}
+                value={s.system_proxy_bypass}
+                busy={busy}
+                save={(v) => save({ system_proxy_bypass: v })}
+              />
+            </Findable>
+          )}
           <Row anchor="ipv6" find={words.ipv6} title={t("set.ipv6")} hint={t("set.ipv6.hint")}>
             <Switch label={t("set.ipv6")} on={s.ipv6 !== false} disabled={busy} onChange={(v) => save({ ipv6: v })} />
           </Row>
@@ -789,6 +820,19 @@ export default function Settings() {
             <Row find={words.strict} title={t("set.tunStrict")} hint={s.tun_strict_route === false ? <span className="text-warn">{t("set.tunStrict.off")}</span> : t("set.tunStrict.hint")}>
               <Switch label={t("set.tunStrict")} on={s.tun_strict_route !== false} disabled={busy} onChange={(v) => save({ tun_strict_route: v })} />
             </Row>
+            {s.tun_exclude_address && (
+              <Findable text={[t("set.tunExclude"), t("set.tunExclude.hint"), words.tunexclude]}>
+                <ListEditor
+                  name="tun_exclude_address"
+                  title={t("set.tunExclude")}
+                  hint={t("set.tunExclude.hint")}
+                  placeholder={"10.20.0.0/16\n203.0.113.7"}
+                  value={s.tun_exclude_address}
+                  busy={busy}
+                  save={(v) => save({ tun_exclude_address: v })}
+                />
+              </Findable>
+            )}
             {s.tun_kill_switch !== undefined && (
               <Row
                 anchor="kill-switch"

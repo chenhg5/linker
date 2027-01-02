@@ -114,6 +114,13 @@ type Profile struct {
 	// TUNPreserveTailscale explicitly bypasses tailnet address ranges and known
 	// Tailscale process names. It is opt-in, including in global mode.
 	TUNPreserveTailscale bool `yaml:"tun_preserve_tailscale,omitempty" json:"tun_preserve_tailscale,omitempty"`
+	// TUNExcludeAddress (enhanced mode on a computer) lists addresses and
+	// ranges (10.20.0.0/16) that stay out of Linker's interface: they go the
+	// way they would without Linker, past its rules. See TUNExcluded.
+	TUNExcludeAddress []string `yaml:"tun_exclude_address,omitempty" json:"tun_exclude_address,omitempty"`
+	// SystemProxyBypass lists more hosts that do not go through the system
+	// proxy, besides the built-in ones (sysproxy.Bypass, ValidBypass).
+	SystemProxyBypass []string `yaml:"system_proxy_bypass,omitempty" json:"system_proxy_bypass,omitempty"`
 
 	// FakeIP (enhanced mode only; on unless set to false) answers apps'
 	// DNS queries with addresses from a reserved range and maps them back

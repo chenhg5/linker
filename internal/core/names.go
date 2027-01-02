@@ -125,6 +125,10 @@ const FeatureURLFallback = "url_fallback"
 // user may not (SystemProxySetter). macOS only.
 const FeatureSystemProxy = "system_proxy"
 
+// FeatureSystemProxyBypass: the Helper takes the person's own bypass
+// entries with the system proxy.
+const FeatureSystemProxyBypass = "system_proxy_bypass"
+
 // HelperSetsSystemProxy: this platform's Helper has FeatureSystemProxy.
 const HelperSetsSystemProxy = runtime.GOOS == "darwin"
 
@@ -137,7 +141,7 @@ func helperFeatures() []string {
 	f = append(f, mieruFeature...)
 	f = append(f, dnsttFeature...)
 	if HelperSetsSystemProxy {
-		f = append(f, FeatureSystemProxy)
+		f = append(f, FeatureSystemProxy, FeatureSystemProxyBypass)
 	}
 	return f
 }

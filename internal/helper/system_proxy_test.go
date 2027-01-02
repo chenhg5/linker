@@ -16,6 +16,7 @@ import (
 
 type proxySpy struct {
 	set, cleared []string
+	bypass       []string
 	enableErr    error
 	now          sysproxy.Status
 }
@@ -23,7 +24,8 @@ type proxySpy struct {
 func testSystemProxy(t *testing.T, spy *proxySpy) *systemProxy {
 	return &systemProxy{
 		dir: t.TempDir(),
-		enable: func(h string, p int) error {
+		enable: func(h string, p int, bypass ...string) error {
+			spy.bypass = bypass
 			spy.set = append(spy.set, netip.AddrPortFrom(netip.MustParseAddr(h), uint16(p)).String())
 			return spy.enableErr
 		},
@@ -56,6 +58,8 @@ func TestSystemProxyTakesOnlyThisComputer(t *testing.T) {
 		`{"enabled":true,"host":"127.0.0.1","port":0}`,
 		`{"enabled":true,"host":"127.0.0.1","port":65536}`,
 		`{"enabled":true,"host":"127.0.0.1","port":7890,"bypass":["*"]}`,
+		`{"enabled":true,"host":"127.0.0.1","port":7890,"bypass":["example.com","0.0.0.0/0"]}`,
+		`{"enabled":true,"host":"127.0.0.1","port":7890,"bypass":["-setwebproxy"]}`,
 		`{"enabled":true,"host":"127.0.0.1","port":7890,"service":"Wi-Fi"}`,
 		`{"enabled":true,"host":"127.0.0.1","port":7890}{}`,
 		`{"host":"127.0.0.1","port":7890}`,
@@ -88,14 +92,14 @@ func TestSystemProxyTakesOnlyThisComputer(t *testing.T) {
 func TestSystemProxyClearsOnlyWhatItSet(t *testing.T) {
 	spy := &proxySpy{}
 	p := testSystemProxy(t, spy)
-	if err := p.set("192.168.1.5", 7890); err != nil {
+	if err := p.set("192.168.1.5", 7890, nil); err != nil {
 		t.Fatal(err)
 	}
 	p.local = netip.Addr.IsLoopback
 	if err := p.clear("10.0.0.9", 8080); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.set("127.0.0.1", 7890); err != nil {
+	if err := p.set("127.0.0.1", 7890, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.clear("127.0.0.1", 7891); err != nil {
@@ -139,5 +143,14 @@ func TestSystemProxyTakesBackAHalfSetProxy(t *testing.T) {
 	}
 	if !slices.Equal(spy.cleared, []string{"127.0.0.1:7890"}) || p.record() != "" {
 		t.Fatalf("cleared %v, record %q", spy.cleared, p.record())
+	}
+}
+
+// The person's own bypass entries, when they are hosts or ranges.
+func TestSystemProxyBypass(t *testing.T) {
+	spy := &proxySpy{}
+	p := testSystemProxy(t, spy)
+	if w := askProxy(p, true, `{"enabled":true,"host":"127.0.0.1","port":7890,"bypass":["*.corp.example","10.20.0.0/16"]}`); w.Code != http.StatusOK || !slices.Equal(spy.bypass, []string{"*.corp.example", "10.20.0.0/16"}) {
+		t.Errorf("%d %s, bypass %v", w.Code, w.Body, spy.bypass)
 	}
 }

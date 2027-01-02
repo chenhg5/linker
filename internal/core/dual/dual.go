@@ -124,9 +124,9 @@ func (d *Core) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
 
 // SetSystemProxy asks the Linker Helper to set or clear the system proxy,
 // whichever core is in use.
-func (d *Core) SetSystemProxy(ctx context.Context, on bool, host string, port int) error {
+func (d *Core) SetSystemProxy(ctx context.Context, on bool, host string, port int, bypass []string) error {
 	if r, ok := d.Remote.(core.SystemProxySetter); ok {
-		return r.SetSystemProxy(ctx, on, host, port)
+		return r.SetSystemProxy(ctx, on, host, port, bypass)
 	}
 	return ErrNoHelper
 }

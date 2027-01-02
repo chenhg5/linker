@@ -728,6 +728,8 @@ export interface Settings {
   // nothing: "enhanced_mode_off", "linker_off", "helper_outdated" (the
   // Linker Helper predates it; installHelper updates it) or "failed".
   kill_switch?: { armed: boolean; blocking?: boolean; error?: string; inactive?: "enhanced_mode_off" | "linker_off" | "helper_outdated" | "failed" | string };
+  tun_exclude_address?: string[]; // address ranges enhanced mode leaves alone
+  system_proxy_bypass?: string[]; // hosts left out of the system proxy, besides the built-in ones
   fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];

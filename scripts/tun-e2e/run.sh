@@ -117,6 +117,15 @@ sleep 1; L request list > "$T/reqs.json" 2>&1; grep -q "203.0.113.5\|fake.test" 
 L traffic show | grep -q '"down_total": [1-9]' && ok "traffic totals come from the helper" || bad "no totals"
 L group select --group Proxy --member DIRECT > /dev/null && [ "$(get)" != 200 ] && ok "switch line in enhanced mode (DIRECT cannot reach it)" || bad "select in TUN"
 L group select --group Proxy --member SS > /dev/null && [ "$(get)" = 200 ] && ok "switch back to SS works" || bad "select back"
+# Addresses left out of enhanced mode (#657) go past Linker; a range that
+# holds the interface's own address does not take the interface's DNS away.
+L settings set --tun-exclude-address 203.0.113.0/28 > /dev/null; sleep 2
+[ "$(get)" != 200 ] && ok "excluded address: not captured" || bad "excluded address still captured"
+L settings set --tun-exclude-address 172.16.0.0/12 > /dev/null; sleep 2
+XIP=$(python3 "$HERE/dnsq.py" 172.19.0.2 www.other.test 2>&1 | tail -n 1)
+case "$XIP" in 198.18.*|198.19.*) [ "$(get)" = 200 ] && ok "excluding 172.16.0.0/12 keeps the interface's DNS and capture" || bad "capture with 172.16.0.0/12 excluded";; *) bad "DNS with 172.16.0.0/12 excluded: '$XIP'";; esac
+L settings set --tun-exclude-address '' > /dev/null; sleep 2
+[ "$(get)" = 200 ] && ok "nothing excluded: captured again" || bad "capture after clearing the exclusions"
 # IPv6 off (#359): a connection to public IPv6 is refused as it starts
 # (curl: could not connect, exit 7), not accepted and then reset on its
 # first data (exit 52 or 56), which apps do not take as a reason to fall

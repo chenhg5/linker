@@ -27,6 +27,7 @@ func (s *Service) Settings() api.Settings {
 		SOCKSListen: ptrTo(p.SOCKSListen), HTTPListen: ptrTo(p.HTTPListen),
 		IPv6: ptrTo(!p.IPv6Off()), TUNStack: ptrTo(cmp.Or(p.TUNStack, profile.TUNStackMixed)), TUNMTU: ptrTo(p.TUNMTU),
 		TUNStrictRoute: ptrTo(p.TUNStrictRoute == nil || *p.TUNStrictRoute), KillSwitch: s.killSwitchStatus(), FakeIPFilter: ptrTo(append([]string{}, p.FakeIPFilter...)),
+		TUNExcludeAddress: ptrTo(append([]string{}, p.TUNExcludeAddress...)), SystemProxyBypass: ptrTo(append([]string{}, p.SystemProxyBypass...)),
 		DNSRemote: append([]string{}, p.DNS.Remote...), DNSRemoteDetour: cmp.Or(p.DNS.RemoteDetour, profile.DNSRemoteProxy), DNSDirect: append([]string{}, p.DNS.Direct...),
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
@@ -242,6 +243,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	req.IPv6, req.TUNStack, req.TUNMTU, req.TUNStrictRoute = p.IPv6, p.TUNStack, p.TUNMTU, p.TUNStrictRoute
 	req.TUNKillSwitch = p.TUNKillSwitch
 	req.FakeIPFilter = p.FakeIPFilter
+	req.TUNExcludeAddress, req.SystemProxyBypass = p.TUNExcludeAddress, p.SystemProxyBypass
 	if p.TestURL != nil {
 		req.TestURL = *p.TestURL
 	}
@@ -482,6 +484,12 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if req.FakeIPFilter != nil {
 		p.FakeIPFilter = clean(*req.FakeIPFilter)
 	}
+	if req.TUNExcludeAddress != nil {
+		p.TUNExcludeAddress = clean(*req.TUNExcludeAddress)
+	}
+	if req.SystemProxyBypass != nil {
+		p.SystemProxyBypass = clean(*req.SystemProxyBypass)
+	}
 	if ne := p.CheckNetwork(); ne != nil {
 		s.mu.Unlock()
 		e := errorf(api.CodeInvalid, "", "%v", ne)
@@ -498,6 +506,15 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 				reason(e, api.ReasonFakeIPFilterRuleSet, "entry", ne.Args["entry"], "name", ne.Args["name"])
 			default:
 				reason(e, api.ReasonFakeIPFilterEntry, "entry", ne.Args["entry"])
+			}
+		case "tun_exclude_address", "system_proxy_bypass":
+			switch {
+			case ne.Args["count"] != "":
+				reason(e, api.ReasonBypassTooMany, "count", ne.Args["count"], "max", profile.MaxBypassEntries)
+			case ne.Field == "tun_exclude_address":
+				reason(e, api.ReasonTUNExcludeEntry, "entry", ne.Args["entry"])
+			default:
+				reason(e, api.ReasonProxyBypassEntry, "entry", ne.Args["entry"])
 			}
 		}
 		return api.Change{}, e
@@ -569,16 +586,17 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	)
 	same := p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen && sameYAML(p.LANAuth, s.prof.LANAuth) &&
 		p.SOCKSListen == s.prof.SOCKSListen && p.HTTPListen == s.prof.HTTPListen &&
-		sameYAML(p.IPv6, s.prof.IPv6) && slices.Equal(p.FakeIPFilter, s.prof.FakeIPFilter) && p.TUNStack == s.prof.TUNStack && p.TUNMTU == s.prof.TUNMTU && sameYAML(p.TUNStrictRoute, s.prof.TUNStrictRoute) &&
+		sameYAML(p.IPv6, s.prof.IPv6) && slices.Equal(p.FakeIPFilter, s.prof.FakeIPFilter) && slices.Equal(p.TUNExcludeAddress, s.prof.TUNExcludeAddress) && p.TUNStack == s.prof.TUNStack && p.TUNMTU == s.prof.TUNMTU && sameYAML(p.TUNStrictRoute, s.prof.TUNStrictRoute) &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android)
 	if p.TUNKillSwitch && !s.prof.TUNKillSwitch && !s.killSwitchAvailable() {
 		s.mu.Unlock()
 		return api.Change{}, errorf(api.CodeUnsupported, "the kill switch is for enhanced mode on macOS and Linux", "the kill switch is not available here")
 	}
-	if same && p.TUNKillSwitch != s.prof.TUNKillSwitch {
-		// Only the kill switch: saved and armed or lifted, no reload.
-		ch, err = s.saveKillSwitchLocked(p, req.DryRun)
+	if same && (p.TUNKillSwitch != s.prof.TUNKillSwitch || !slices.Equal(p.SystemProxyBypass, s.prof.SystemProxyBypass)) {
+		// Only what the core does not read: saved, and the kill switch
+		// armed or lifted, no reload. The system proxy is set again below.
+		ch, err = s.saveWithoutReloadLocked(p, req.DryRun)
 	} else if same {
 		ch = unchanged(sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev}))
 		if logChanged {
@@ -804,7 +822,7 @@ func lanAuthFor(user string, password *string, cur *profile.ListenerUser) (*prof
 
 // saveKillSwitchLocked saves a profile whose only change is the kill
 // switch, and arms or lifts it, without reloading the core.
-func (s *Service) saveKillSwitchLocked(p *profile.Profile, dry bool) (api.Change, error) {
+func (s *Service) saveWithoutReloadLocked(p *profile.Profile, dry bool) (api.Change, error) {
 	sm := sum(api.SumSettingsSaved, "settings saved")
 	ch := sm.change(api.Change{DryRun: dry, Revision: revision(p), Changes: profileChanges(s.prof, p)})
 	ch.Changed = true
@@ -815,8 +833,12 @@ func (s *Service) saveKillSwitchLocked(p *profile.Profile, dry bool) (api.Change
 	if err := p.Save(s.profilePath()); err != nil {
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
+	killSwitch := p.TUNKillSwitch != s.prof.TUNKillSwitch
 	s.prof, s.rev = p, ch.Revision
 	ch.Applied = true
+	if !killSwitch {
+		return ch, nil
+	}
 	s.syncKillSwitchLocked()
 	if w := s.killSwitchWarning(); w != "" {
 		ch.Warnings = append(ch.Warnings, w)

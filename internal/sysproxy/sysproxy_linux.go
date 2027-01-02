@@ -36,7 +36,7 @@ var runner = func(name string, args ...string) (string, error) {
 var lookPath = exec.LookPath
 
 type backend interface {
-	enable(host string, port int) error
+	enable(host string, port int, bypass []string) error
 	disable() error
 	get() (Status, error)
 }
@@ -93,13 +93,13 @@ func backends() ([]backend, error) {
 	return out, nil
 }
 
-func enable(host string, port int) error {
+func enable(host string, port int, bypass []string) error {
 	bs, err := backends()
 	if err != nil {
 		return err
 	}
 	for _, b := range bs {
-		if err := b.enable(host, port); err != nil {
+		if err := b.enable(host, port, bypass); err != nil {
 			return err
 		}
 	}
@@ -168,9 +168,9 @@ func gvString(s string) string {
 	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"
 }
 
-func (g gnome) enable(host string, port int) error {
+func (g gnome) enable(host string, port int, bypass []string) error {
 	var ignore []string
-	for _, b := range Bypass {
+	for _, b := range bypass {
 		if b == "<local>" {
 			continue
 		}
@@ -250,10 +250,10 @@ func (kde) notify() {
 	}
 }
 
-func (k kde) enable(host string, port int) error {
+func (k kde) enable(host string, port int, bypass []string) error {
 	addr := fmt.Sprintf("%s %d", host, port) // KIO's "host port" form
 	var noProxy []string
-	for _, b := range Bypass {
+	for _, b := range bypass {
 		if b != "<local>" {
 			noProxy = append(noProxy, b)
 		}

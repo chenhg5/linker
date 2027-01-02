@@ -847,6 +847,8 @@ func init() {
 				{Name: "tun-stack", Kind: KindString, Usage: "enhanced mode's network stack", Enum: []string{"system", "gvisor", "mixed"}},
 				{Name: "tun-mtu", Kind: KindInt, Usage: "enhanced mode's interface MTU, 1280 to 9000 (0: the core's default)"},
 				{Name: "fake-ip-filter", Kind: KindStrings, Usage: "a name that keeps its real answer while Fake IP is on: example.com, +.example.com (with subdomains), .example.com (subdomains only), *.example.com, geosite:<category>, rule-set:<name> (repeatable; replaces the list; '' clears it)"},
+				{Name: "tun-exclude-address", Kind: KindStrings, Usage: "an address range enhanced mode leaves alone, e.g. 10.20.0.0/16, for another VPN or a server network: it goes past Linker, its rules and its logs (repeatable; replaces the list; '' clears it)"},
+				{Name: "system-proxy-bypass", Kind: KindStrings, Usage: "a host the system proxy leaves out, besides the built-in local ones: example.com, *.example.com, an address, 10.20.* or 10.20.0.0/16 (repeatable; replaces the list; '' clears it)"},
 				{Name: "tun-strict-route", Kind: KindOnOff, Usage: "enhanced mode keeps traffic from going around the interface (off only to debug: DNS may leak)"},
 				{Name: "tun-kill-switch", Kind: KindOnOff, Usage: "macOS, Linux: while enhanced mode is on, nothing leaves outside Linker, even when its core is not running (the local network stays reachable); turning enhanced mode off or stopping Linker lifts it"},
 				{Name: "quick-links-trusted", Kind: KindStrings, Usage: "the kinds of linker:// link that still run without asking: a subset of the trusted ones, or none (trust itself is given in the app, when a link asks)", Enum: []string{"mode", "select", "route", "none"}},
@@ -930,14 +932,17 @@ func init() {
 					v := e.Int("tun-mtu")
 					req.TUNMTU = &v
 				}
-				if e.Has("fake-ip-filter") {
+				for flag, dst := range map[string]**[]string{"fake-ip-filter": &req.FakeIPFilter, "tun-exclude-address": &req.TUNExcludeAddress, "system-proxy-bypass": &req.SystemProxyBypass} {
+					if !e.Has(flag) {
+						continue
+					}
 					list := []string{}
-					for _, v := range e.Strs("fake-ip-filter") {
+					for _, v := range e.Strs(flag) {
 						if v = strings.TrimSpace(v); v != "" {
 							list = append(list, v)
 						}
 					}
-					req.FakeIPFilter = &list
+					*dst = &list
 				}
 				if e.Has("log-level") {
 					v := e.Str("log-level")

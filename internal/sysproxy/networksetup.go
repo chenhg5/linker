@@ -42,14 +42,14 @@ func (n networkSetup) services() ([]string, error) {
 	return svcs, nil
 }
 
-func (n networkSetup) enable(host string, port int) error {
+func (n networkSetup) enable(host string, port int, list []string) error {
 	svcs, err := n.services()
 	if err != nil {
 		return err
 	}
 	p := strconv.Itoa(port)
 	var bypass []string
-	for _, b := range Bypass {
+	for _, b := range list {
 		if b != "<local>" {
 			bypass = append(bypass, b)
 		}

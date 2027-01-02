@@ -4888,8 +4888,8 @@ async function interactions(browser, base, api, shots) {
       await go("settings");
       const adv = page.locator("[data-advanced-network]");
       if (!(await adv.evaluate((d) => d.open))) await adv.locator("summary").click();
-      const box = adv.locator("[data-fake-ip-filter] textarea");
-      const saveBtn = adv.locator("[data-fake-ip-filter-save]");
+      const box = adv.locator("[data-list-setting=fake_ip_filter] textarea");
+      const saveBtn = adv.locator("[data-list-setting=fake_ip_filter] [data-list-setting-save]");
       await box.fill("+.corp.example\n\ntime.apple.com\n");
       await saveBtn.click();
       await until(async () => (await api("GET", "/v1/settings")).fake_ip_filter.join(",") === "+.corp.example,time.apple.com", "filter saved");
@@ -4902,6 +4902,31 @@ async function interactions(browser, base, api, shots) {
       await box.fill("");
       await saveBtn.click();
       await until(async () => (await api("GET", "/v1/settings")).fake_ip_filter.length === 0, "filter cleared");
+      const rest = problems.filter((p) => !/status of 422/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+    });
+
+    await step(page, problems, shots, "Settings › Advanced network: addresses left out of enhanced mode save one per line; a refused list stays in the box", async () => {
+      await go("settings");
+      const adv = page.locator("[data-advanced-network]");
+      if (!(await adv.evaluate((d) => d.open))) await adv.locator("summary").click();
+      const list = adv.locator("[data-list-setting=tun_exclude_address]");
+      const box = list.locator("textarea");
+      const saveBtn = list.locator("[data-list-setting-save]");
+      const saved = async () => (await api("GET", "/v1/settings")).tun_exclude_address.join(",");
+      await box.fill("10.20.0.0/16\n203.0.113.7");
+      await saveBtn.click();
+      await until(async () => (await saved()) === "10.20.0.0/16,203.0.113.7", "list saved");
+      await box.fill("10.20.0.0/16\n10.30");
+      await saveBtn.click();
+      await until(async () => (await page.locator(".border-bad").allInnerTexts()).some((t) => /10\.30 is not an address or a range/.test(t)), "a readable message");
+      await until(async () => !(await saveBtn.isDisabled()), "can be saved again");
+      if ((await box.inputValue()) !== "10.20.0.0/16\n10.30") throw new Error("the refused list is gone from the box");
+      if ((await saved()) !== "10.20.0.0/16,203.0.113.7") throw new Error("a refused list was saved");
+      await box.fill("");
+      await saveBtn.click();
+      await until(async () => (await saved()) === "", "list cleared");
       const rest = problems.filter((p) => !/status of 422/.test(p));
       problems.length = 0;
       problems.push(...rest);
