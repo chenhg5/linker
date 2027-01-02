@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.8.6
+
+**Downloads.**
+- **Windows:** [`Linker_v0.8.6_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.8.6/Linker_v0.8.6_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.8.6_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.8.6/Linker_v0.8.6_macos.dmg)
+- **Android:** the Android app has releases of its own: [Linker for Android](https://github.com/chenhg5/linker/releases/tag/android-v1.0.0). This release has no APKs.
+- **All files:** `Linker_v0.8.6_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.8.6_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.8.6_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.8.6_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.8.6_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). The `linker_v0.8.6_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+Cuts the CPU that enhanced mode on Windows spends finding which app opened a connection.
+
+- **Windows, high CPU in enhanced mode with apps that open many connections:** to route by app, enhanced mode looks up each new connection's app in the system's TCP table. It did so four times per connection, and where reading the table is slow, a program opening dozens of connections a second kept two CPU cores busy. Now the app of each IPv4 TCP connection is looked up with one read as the connection opens, and routing reuses the answer. Connections the read does not find still go through the old lookup, so app rules keep working as before. The diagnostics samples (`linker diag samples`) now count these lookups on Windows. If app routing ever seems wrong, setting the environment variable `LINKER_SHARED_APP_LOOKUP=off` goes back to the old lookup. This needs the updated **Linker Helper**: when Linker asks, choose **Update now** on Home. (#627, #652)
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.8.6_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.8.6/Linker_v0.8.6_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.8.6_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.8.6/Linker_v0.8.6_macos.dmg)
+- **安卓：** 安卓版单独发布：[Linker 安卓版](https://github.com/chenhg5/linker/releases/tag/android-v1.0.0)。这一版里没有 APK。
+- **全部文件：** `Linker_v0.8.6_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.8.6_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.8.6_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.8.6_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.8.6_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`linker_v0.8.6_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+降低 Windows 增强模式下按应用分流时查找连接所属应用的 CPU 占用。
+
+- **Windows 增强模式下，某个程序大量建连时 CPU 占用高：** 为了按应用分流，增强模式要在系统的 TCP 连接表里查每条新连接属于哪个应用。以前每条连接要查四次，读连接表又慢的机器上，一个每秒建几十条连接的程序就能占满两个 CPU 核心。现在每条 IPv4 TCP 连接在建立时只查一次，分流时直接用这个结果；这一次没查到的连接仍按原来的方式查，应用规则照常生效。诊断采样（`linker diag samples`）现在会在 Windows 上统计这些查询。如果发现按应用分流不对，可以设置环境变量 `LINKER_SHARED_APP_LOOKUP=off` 回到原来的查法。需要更新后的 **Linker Helper**：Linker 提示时，在首页选「立即更新」。(#627, #652)
+
 ## v0.8.5
 
 **Downloads.**
