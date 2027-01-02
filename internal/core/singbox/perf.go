@@ -36,6 +36,13 @@ func (c *Core) initPerf() {
 			return up, down
 		},
 		DNS: c.dnsTimes,
+		Apps: func() (int64, int64, int64) {
+			l := c.apps.Load()
+			if l == nil {
+				return 0, 0, 0
+			}
+			return l.routed.Load(), l.unknown.Load(), l.reads.Load()
+		},
 	})
 }
 
