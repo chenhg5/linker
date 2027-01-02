@@ -143,6 +143,49 @@ func (n networkSetup) read(kind, s string) (on bool, server string, err error) {
 	return on, net.JoinHostPort(host, port), nil
 }
 
+// localIP writes localhost:port as 127.0.0.1:port, as the Linker Helper sets
+// it.
+func localIP(server string) string {
+	if p, ok := strings.CutPrefix(server, "localhost:"); ok {
+		return "127.0.0.1:" + p
+	}
+	return server
+}
+
+// held: see Held. eff is what apps get on the network in use. Only when that
+// is not Linker's are the services read, one command for each setting.
+func (n networkSetup) held(server string, eff Proxies) (Status, error) {
+	ours := Status{Enabled: true, Server: server}
+	same := func(at string) bool { return localIP(at) == localIP(server) }
+	inUse := []string{eff.HTTP, eff.HTTPS, eff.SOCKS}
+	if same(inUse[0]) && same(inUse[1]) && same(inUse[2]) {
+		return ours, nil
+	}
+	svcs, err := n.services()
+	if err != nil {
+		return Status{}, err
+	}
+	changed := false
+	for _, s := range svcs {
+		for _, kind := range proxyKinds {
+			on, at, err := n.read(kind, s)
+			if err != nil {
+				return Status{}, err
+			}
+			changed = changed || !on || !same(at)
+		}
+	}
+	if !changed {
+		return ours, nil // not from these settings: a VPN's own proxy
+	}
+	for _, at := range inUse {
+		if at != "" && !same(at) {
+			return Status{Enabled: true, Server: at}, nil
+		}
+	}
+	return Status{}, nil
+}
+
 func (n networkSetup) get() (Status, error) {
 	svcs, err := n.services()
 	if err != nil {

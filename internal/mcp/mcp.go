@@ -412,6 +412,7 @@ var tools = []tool{
 			"launch_silently":        boolean("app only: opened at login, start in the tray without the window"),
 			"lightweight_window":     boolean("app only: closing the window frees it (only the tray and the core stay)"),
 			"hide_dock_icon":         boolean("app on macOS only: closing the window also hides the Dock icon; showing it brings it back"),
+			"system_proxy_guard":     boolean("desktop: put the system proxy back when another program changes it (default false); after 3 times in 10 minutes Linker stops"),
 			"update_reminders":       boolean("look for new Linker releases by itself and announce them (default true); off, only a check asked for looks"),
 			"browser_listen":         str("the browser extension's local address, e.g. 127.0.0.1:7891; empty for none"),
 			"socks_listen":           str("an extra SOCKS5-only port, e.g. 127.0.0.1:7892; empty turns it off (with allow_lan, open to the LAN without a password)"),

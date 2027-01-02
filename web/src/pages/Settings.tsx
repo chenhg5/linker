@@ -244,12 +244,13 @@ function AllUsersRow() {
   );
 }
 
-const noteKinds = ["subscription", "enhanced", "update", "failover", "network", "temporary"] as const;
+const noteKinds = ["subscription", "enhanced", "update", "failover", "network", "temporary", "sysproxy"] as const;
 
 // NotificationSettings turns kinds of notifications on or off. Turning one
 // on in the app asks the system for permission (macOS asks once).
 function NotificationSettings() {
   const { t } = useT();
+  const { status } = useApp();
   const toast = useToast();
   const [on, setOn] = useKept<Record<string, boolean>>(api.notifications);
   const [busy, setBusy] = useState(false);
@@ -279,7 +280,7 @@ function NotificationSettings() {
         <div className="label">{t("set.notes")}</div>
         <div className="mt-0.5 text-[12px] text-muted">{t("set.notes.hint")}</div>
       </div>
-      {noteKinds.map((k) => (
+      {noteKinds.filter((k) => k !== "sysproxy" || !!status?.system_proxy).map((k) => (
         <Row key={k} find={words.notes} title={t(`set.note.${k}`)} hint={t(`set.note.${k}.hint`)}>
           <Switch label={t(`set.note.${k}`)} on={!!on?.[k]} disabled={!on || busy} onChange={(v) => set(k, v)} />
         </Row>
@@ -664,6 +665,11 @@ export default function Settings() {
               <Switch label={t("audit.bypass")} on={!!s.tun_preserve_tailscale} disabled={busy} onChange={v => save({tun_preserve_tailscale: v})} />
             </Row>
             </>
+          )}
+          {s.system_proxy_guard !== undefined && (
+            <Row find={words.sysproxy} title={t("set.proxyGuard")} hint={t("set.proxyGuard.hint")}>
+              <Switch label={t("set.proxyGuard")} on={s.system_proxy_guard} disabled={busy} onChange={(v) => save({ system_proxy_guard: v })} />
+            </Row>
           )}
           <Row
             anchor="lan"

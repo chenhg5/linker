@@ -64,3 +64,15 @@ func DisableAt(servers ...string) error { return disableAt(servers...) }
 
 // Get reads the OS proxy setting.
 func Get() (Status, error) { return get() }
+
+// Held reads the setting for the guard, which puts Linker's proxy (server,
+// host:port) back when another program changed it. Unlike Get it notices a
+// change of only some network services or kinds (macOS), and it reports
+// Linker's own where setting it again would change nothing: a VPN gives
+// apps its proxy past the settings Enable writes.
+func Held(server string) (Status, error) { return held(server) }
+
+// Stamp changes when the settings Held reads may have changed, and is cheap
+// to read every few seconds; "" where Held itself is cheap enough, or where
+// nothing tells.
+func Stamp() string { return stamp() }

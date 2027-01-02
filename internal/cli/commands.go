@@ -869,6 +869,7 @@ func init() {
 				{Name: "launch-silently", Kind: KindOnOff, Usage: "opened at login, start in the tray (menu bar) without the window (only when the Linker app runs)"},
 				{Name: "lightweight-window", Kind: KindOnOff, Usage: "closing the window frees it, leaving the tray and the core; opening it builds it again (only when the Linker app runs)"},
 				{Name: "hide-dock-icon", Kind: KindOnOff, Usage: "macOS: closing the window also hides the Dock icon, leaving the menu bar icon; showing the window brings it back (only when the Linker app runs)"},
+				{Name: "system-proxy-guard", Kind: KindOnOff, Usage: "put the system proxy back when another program changes it while it is on (off by default); after 3 times in 10 minutes Linker stops until the system proxy is turned on again"},
 				{Name: "update-reminders", Kind: KindOnOff, Usage: "look for new Linker releases by itself and say when one is out (on by default); off, `linker update check --force` and the app's Check button still look"},
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
@@ -996,7 +997,7 @@ func init() {
 					n, _ := strconv.Atoi(v) // an Enum: 1 or 2
 					req.MenuBarSpeedLines = &n
 				}
-				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "tun-kill-switch": &req.TUNKillSwitch, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow, "hide-dock-icon": &req.HideDockIcon, "update-reminders": &req.UpdateReminders} {
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "tun-kill-switch": &req.TUNKillSwitch, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow, "hide-dock-icon": &req.HideDockIcon, "update-reminders": &req.UpdateReminders, "system-proxy-guard": &req.SystemProxyGuard} {
 					if v := e.Str(flag); v != "" {
 						b := v == "true"
 						if !b && v != "false" {
@@ -1300,6 +1301,7 @@ func init() {
 				{Name: "modules", Kind: KindOnOff, Usage: "a module has a newer version to look at"},
 				{Name: "smart", Kind: KindOnOff, Usage: "a smart group moved to a member that scores better"},
 				{Name: "backup", Kind: KindOnOff, Usage: "scheduled backups keep failing (said once, until one works)"},
+				{Name: "sysproxy", Kind: KindOnOff, Usage: "Linker put the system proxy back after another program changed it, or stopped trying (settings set --system-proxy-guard)"},
 			},
 			Example: "linker notification set --failover --no-temporary",
 			Run: func(ctx context.Context, e *Env) (any, error) {

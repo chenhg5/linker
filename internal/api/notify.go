@@ -24,6 +24,8 @@ const (
 	EvTempExpired     = "temp.expired"            // subject: a temporary rule ended
 	EvModuleUpdate    = "module.update"           // name: a newer version of a remote module waits to be applied
 	EvBackupFailed    = "backup.failed"           // count: scheduled backups failed this many times in a row (said once, until one works)
+	EvProxyRestored   = "sysproxy.restored"       // the system proxy guard put Linker's proxy back after another program changed it
+	EvProxyContested  = "sysproxy.contested"      // another program keeps changing it: Linker stopped putting it back
 	EvUploadFailed    = "backup.upload_failed"    // count: WebDAV uploads failed this many times in a row (said once, until one works)
 )
 
@@ -36,6 +38,7 @@ var Events = map[string][]string{
 	EvTUNFailed:       {"error"}, EvHelperLost: nil, EvHelperReconnect: {"error"}, EvHelperRecovered: nil, EvHelperGaveUp: {"error"},
 	EvNetPolicy:   {"name"},
 	EvTempExpired: {"subject"}, EvModuleUpdate: {"name"},
+	EvProxyRestored: nil, EvProxyContested: nil,
 	EvBackupFailed: {"count"}, EvUploadFailed: {"count"},
 }
 
@@ -49,14 +52,15 @@ const (
 	NoteTemporary    = "temporary"    // a temporary rule ended
 	NoteModules      = "modules"      // a module has a newer version to look at
 	NoteSmart        = "smart"        // a smart group moved to a member that scores better
+	NoteSystemProxy  = "sysproxy"     // the system proxy guard put the proxy back, or gave up
 	NoteBackup       = "backup"       // scheduled backups or their WebDAV uploads keep failing
 )
 
 // NoteCategories are the categories in display order, and NoteDefaults
 // whether each is on when the person has not chosen.
 var (
-	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart, NoteBackup}
-	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false, NoteBackup: true}
+	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart, NoteBackup, NoteSystemProxy}
+	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false, NoteBackup: true, NoteSystemProxy: true}
 )
 
 // Notification is something Linker tells people about: made from a coded

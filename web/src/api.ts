@@ -747,6 +747,7 @@ export interface Settings {
   launch_silently?: boolean; // only in the app: opened at login, start in the tray without the window
   lightweight_window?: boolean; // only in the app: closing the window frees it
   hide_dock_icon?: boolean; // only in the app on macOS: closing the window hides the Dock icon
+  system_proxy_guard?: boolean; // put the system proxy back when another program changes it (absent: no system proxy here)
   update_reminders?: boolean; // look for new releases by itself and say so (default true)
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
   accent?: string; // the UI's accent colour (mist, sage, mint, clay, mono)

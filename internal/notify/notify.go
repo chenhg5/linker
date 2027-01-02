@@ -37,6 +37,8 @@ var rules = map[string]rule{
 	api.EvModuleUpdate:    {api.NoteModules, "rules"},
 	api.EvBackupFailed:    {api.NoteBackup, "backups"},
 	api.EvUploadFailed:    {api.NoteBackup, "backups"},
+	api.EvProxyRestored:   {api.NoteSystemProxy, "settings"},
+	api.EvProxyContested:  {api.NoteSystemProxy, "overview"},
 }
 
 // Category is the category of an event code, if it has one.
@@ -104,6 +106,8 @@ var texts = map[string][5][2]string{
 	api.EvTempExpired:     {{"Temporary rule ended", "{subject} goes the usual way again."}, {"临时规则已到期", "{subject} 恢复按原来的规则走。"}, {"臨時規則已到期", "{subject} 恢復按原來的規則走。"}, {"Временное правило завершилось", "{subject}: снова обычный маршрут."}, {"قانون موقت پایان یافت", "{subject} دوباره از مسیر معمول می‌رود."}},
 	api.EvModuleUpdate:    {{"Module update", "{name} has a newer version. Look at the changes before applying it."}, {"模块有更新", "「{name}」有新版本，看过改动后再应用。"}, {"模組有更新", "「{name}」有新版本，看過變更後再套用。"}, {"Обновление модуля", "Для {name} есть новая версия. Посмотрите изменения, прежде чем применить её."}, {"به‌روزرسانی ماژول", "ماژول {name} نسخهٔ جدیدتری دارد. پیش از اعمال، تغییرات را ببینید."}},
 	api.EvUploadFailed:    {{"Backups are not reaching WebDAV", "Uploads to WebDAV keep failing. Open Backups to see why."}, {"备份未能上传到 WebDAV", "上传到 WebDAV 接连失败，打开「备份」查看原因。"}, {"備份未能上傳到 WebDAV", "上傳到 WebDAV 接連失敗，開啟「備份」查看原因。"}, {"Резервные копии не попадают в WebDAV", "Отправка в WebDAV постоянно завершается ошибкой. Причину смотрите в разделе «Резервные копии»."}, {"پشتیبان‌ها به WebDAV نمی‌رسند", "آپلود به WebDAV پیوسته ناموفق است. برای دیدن دلیل، «پشتیبان‌گیری و بازیابی» را باز کنید."}},
+	api.EvProxyRestored:   {{"System proxy put back", "Another program changed the system proxy. Linker set it back to itself."}, {"系统代理已改回", "别的程序改了系统代理，Linker 已把它改回来。"}, {"系統代理已改回", "別的程式改了系統代理，Linker 已把它改回來。"}, {"Системный прокси восстановлен", "Другая программа изменила системный прокси. Linker снова указал в нём себя."}, {"پروکسی سیستم برگردانده شد", "برنامهٔ دیگری پروکسی سیستم را تغییر داد. Linker آن را دوباره روی خودش تنظیم کرد."}},
+	api.EvProxyContested:  {{"Another program keeps changing the system proxy", "Linker stopped putting it back. Apps may not go through Linker until you turn the system proxy on again."}, {"别的程序一直在改系统代理", "Linker 不再改回来。在你重新打开系统代理之前，App 可能不经过 Linker。"}, {"別的程式一直在改系統代理", "Linker 不再改回來。在你重新開啟系統代理之前，App 可能不經過 Linker。"}, {"Другая программа постоянно меняет системный прокси", "Linker больше не возвращает его. Пока вы снова не включите системный прокси, приложения могут работать в обход Linker."}, {"برنامهٔ دیگری مدام پروکسی سیستم را تغییر می‌دهد", "Linker دیگر آن را برنمی‌گرداند. تا وقتی پروکسی سیستم را دوباره روشن نکنید، شاید برنامه‌ها از Linker عبور نکنند."}},
 	api.EvBackupFailed:    {{"Scheduled backups are failing", "Scheduled backups keep failing. Open Backups to see why."}, {"自动备份失败", "自动备份接连失败，打开「备份」查看原因。"}, {"自動備份失敗", "自動備份接連失敗，開啟「備份」查看原因。"}, {"Резервные копии по расписанию не создаются", "Резервное копирование по расписанию постоянно завершается ошибкой. Причину смотрите в разделе «Резервные копии»."}, {"پشتیبان‌گیری زمان‌بندی‌شده ناموفق است", "پشتیبان‌گیری زمان‌بندی‌شده پیوسته ناموفق است. برای دیدن دلیل، «پشتیبان‌گیری و بازیابی» را باز کنید."}},
 }
 

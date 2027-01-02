@@ -1266,6 +1266,11 @@ type Settings struct {
 	// brings it back (default false). Only in the app on macOS: nil
 	// when unchanged (PUT) or elsewhere (GET).
 	HideDockIcon *bool `json:"hide_dock_icon,omitempty"`
+	// SystemProxyGuard: while the system proxy is on, put it back when
+	// another program changes it (default false); after 3 times in 10
+	// minutes Linker stops and says so. Absent where Linker cannot set a
+	// system proxy.
+	SystemProxyGuard *bool `json:"system_proxy_guard,omitempty"`
 	// UpdateReminders: Linker checks for new releases by itself and says
 	// when one is out (default true). Off, only a check asked for looks
 	// (GET /v1/update?force=1, the app's Check button) and nothing is
@@ -1343,6 +1348,7 @@ type SettingsPatch struct {
 	LaunchSilently       *bool                         `json:"launch_silently,omitempty"`
 	LightweightWindow    *bool                         `json:"lightweight_window,omitempty"`
 	HideDockIcon         *bool                         `json:"hide_dock_icon,omitempty"`
+	SystemProxyGuard     *bool                         `json:"system_proxy_guard,omitempty"`
 	UpdateReminders      *bool                         `json:"update_reminders,omitempty"`
 	LogLevel             *string                       `json:"log_level,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with
