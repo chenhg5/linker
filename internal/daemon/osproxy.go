@@ -17,6 +17,12 @@ const (
 	helperReadyTimeout = 2 * time.Second
 )
 
+// bypassingProxy is a SystemProxy that takes hosts to leave out, besides
+// the built-in ones.
+type bypassingProxy interface {
+	EnableBypassing(host string, port int, extra []string) error
+}
+
 // setOSProxy points the OS proxy at Linker, or turns it off. Linker does
 // it as the user; where macOS lets only an administrator (a standard
 // account, or "Require an administrator password to access system-wide
@@ -28,7 +34,11 @@ func (s *Service) setOSProxy(on bool) error {
 		if lerr != nil {
 			return lerr
 		}
-		err = s.sys.Enable(host, port)
+		if o, ok := s.sys.(bypassingProxy); ok && len(s.prof.SystemProxyBypass) > 0 {
+			err = o.EnableBypassing(host, port, s.prof.SystemProxyBypass)
+		} else {
+			err = s.sys.Enable(host, port)
+		}
 	} else {
 		err = s.sys.Disable()
 	}
@@ -44,7 +54,15 @@ func (s *Service) setOSProxy(on bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), helperProxyTimeout)
 	defer cancel()
-	if herr := h.SetSystemProxy(ctx, on, host, port); herr != nil {
+	var bypass []string
+	if on && len(s.prof.SystemProxyBypass) > 0 {
+		if s.helperHas(core.FeatureSystemProxyBypass) {
+			bypass = s.prof.SystemProxyBypass
+		} else {
+			s.event("network", "the system proxy is on without your own bypass entries: the Linker Helper that sets it is older than Linker; update it in Settings")
+		}
+	}
+	if herr := h.SetSystemProxy(ctx, on, host, port, bypass); herr != nil {
 		return &proxyAdminError{err: errors.Join(err, herr)}
 	}
 	return nil

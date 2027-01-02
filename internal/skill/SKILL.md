@@ -224,6 +224,8 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Temporary rules: list, extend, end now | `linker temp list` / `temp extend --id ID --for 1h` / `temp remove --id ID` | `list_temporary_rules` / `extend_temporary_rule` / `remove_temporary_rule` |
 | A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
 | Send one domain's DNS queries to a server of its own | `linker dns policy-add --match corp.example.com --server 10.0.0.53` / `dns policy-remove --match corp.example.com` | `set_settings` (`dns_policy`) |
+| Keep a network out of enhanced mode (another VPN's or a server network's range; it then goes past Linker and its rules) | `linker settings set --tun-exclude-address 10.20.0.0/16` (replaces the list) | `set_settings` (`tun_exclude_address`) |
+| Leave hosts out of the system proxy, besides the built-in local ones | `linker settings set --system-proxy-bypass "*.corp.example"` (replaces the list) | `set_settings` (`system_proxy_bypass`) |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |

@@ -878,6 +878,7 @@
 "reason.rulelist.exists" = "已有名为 {name} 的规则列表";
 "reason.rulelist.fetch" = "无法下载规则列表";
 "reason.rulelist.fetch.hint" = "检查地址，或先开启 Linker，让它经线路下载。";
+"reason.settings.bypass_too_many" = "列表有 {count} 条，最多 {max} 条";
 "reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的过滤条目：请用 example.com、+.example.com、*.example.com、geosite:分类 或 rule-set:名称";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}：没有名为 {name} 的规则列表";
 "reason.settings.fake_ip_filter_too_many" = "Fake IP 过滤有 {count} 条，最多 {max} 条";
@@ -885,6 +886,8 @@
 "reason.settings.listen_conflict" = "端口 {port} 已被 Linker 的其他端口使用，请换一个";
 "reason.settings.listen_invalid" = "{addr} 不是有效地址：请填写 IP 地址和端口，例如 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "「允许局域网设备连接」关闭时，{addr} 会让这个端口无密码地对局域网开放：请用 127.0.0.1，或先打开该开关";
+"reason.settings.proxy_bypass_entry" = "{entry} 不是有效的绕过条目：请用 example.com、*.example.com、IP 地址、10.20.* 或 10.20.0.0/16";
+"reason.settings.tun_exclude_entry" = "{entry} 不是有效的地址或网段：请用 10.20.0.0/16 或 203.0.113.7";
 "reason.settings.tun_mtu" = "MTU {value} 超出范围：请填 {min} 到 {max}";
 "reason.settings.tun_stack" = "{value} 不是可用的网络栈：请选 system、gVisor 或 mixed";
 "reason.sub.exists" = "已有名为 {name} 的订阅";

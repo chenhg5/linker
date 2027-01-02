@@ -64,7 +64,10 @@ type SystemProxy interface {
 
 type osProxy struct{}
 
-func (osProxy) Enable(h string, p int) error  { return sysproxy.Enable(h, p) }
+func (osProxy) Enable(h string, p int) error { return sysproxy.Enable(h, p) }
+func (osProxy) EnableBypassing(h string, p int, extra []string) error {
+	return sysproxy.Enable(h, p, extra...)
+}
 func (osProxy) Disable() error                { return sysproxy.Disable() }
 func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
@@ -1255,6 +1258,12 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
 	ch.Applied = true
+	if s.st.SystemProxy && !slices.Equal(old.SystemProxyBypass, p.SystemProxyBypass) {
+		if err := s.enableSystemProxy(); err != nil {
+			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
+			ch.SystemProxyReason = proxyReason(err)
+		}
+	}
 	running := s.core.Running()
 	if running {
 		// Capture the person's picks while the overlay in force until now

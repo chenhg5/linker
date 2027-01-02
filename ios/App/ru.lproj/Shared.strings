@@ -878,6 +878,7 @@
 "reason.rulelist.exists" = "Список правил с названием {name} уже есть";
 "reason.rulelist.fetch" = "Не удалось загрузить список правил";
 "reason.rulelist.fetch.hint" = "Проверьте адрес или включите Linker, чтобы загрузить список через сервер.";
+"reason.settings.bypass_too_many" = "В списке слишком много записей ({count}); предел: {max}";
 "reason.settings.fake_ip_filter_entry" = "{entry} не подходит для фильтра Fake IP: используйте example.com, +.example.com, *.example.com, geosite:category или rule-set:name";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}: списка правил с названием {name} нет";
 "reason.settings.fake_ip_filter_too_many" = "В фильтре Fake IP слишком много записей ({count}); предел: {max}";
@@ -885,6 +886,8 @@
 "reason.settings.listen_conflict" = "Порт {port} уже используется самим Linker: выберите другой";
 "reason.settings.listen_invalid" = "{addr} — неверный адрес: укажите IP-адрес и порт, например 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "{addr} откроет этот порт для локальной сети без пароля, хотя «Доступ для устройств в локальной сети» выключен: укажите 127.0.0.1 или включите доступ";
+"reason.settings.proxy_bypass_entry" = "{entry} не подходит для исключений: используйте example.com, *.example.com, адрес, 10.20.* или 10.20.0.0/16";
+"reason.settings.tun_exclude_entry" = "{entry} — не адрес и не диапазон: используйте 10.20.0.0/16 или 203.0.113.7";
 "reason.settings.tun_mtu" = "MTU {value} вне допустимого диапазона: укажите от {min} до {max}";
 "reason.settings.tun_stack" = "{value} — не сетевой стек: выберите system, gVisor или mixed";
 "reason.sub.exists" = "Подписка с названием {name} уже есть";

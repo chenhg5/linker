@@ -1219,8 +1219,13 @@ type Settings struct {
 	// FakeIPFilter: names that keep real answers while Fake IP is on
 	// (Clash syntax). GET always gives it; a PUT without it keeps it.
 	FakeIPFilter *[]string `json:"fake_ip_filter,omitempty"`
-	TestURL      string    `json:"test_url"`
-	DNSRemote    []string  `json:"dns_remote"`
+	// TUNExcludeAddress: addresses and ranges enhanced mode leaves alone;
+	// SystemProxyBypass: hosts left out of the system proxy besides the
+	// built-in ones. GET always gives both; a PUT without one keeps it.
+	TUNExcludeAddress *[]string `json:"tun_exclude_address,omitempty"`
+	SystemProxyBypass *[]string `json:"system_proxy_bypass,omitempty"`
+	TestURL           string    `json:"test_url"`
+	DNSRemote         []string  `json:"dns_remote"`
 	// DNSRemoteDetour is how the remote resolvers are reached: "proxy"
 	// (the default) or "direct". An older daemon leaves it out: proxy.
 	DNSRemoteDetour string   `json:"dns_remote_detour,omitempty"`
@@ -1327,7 +1332,9 @@ type SettingsPatch struct {
 	TUNMTU               *int                          `json:"tun_mtu,omitempty"`   // 1280-9000; 0: the core's default
 	TUNStrictRoute       *bool                         `json:"tun_strict_route,omitempty"`
 	TUNKillSwitch        *bool                         `json:"tun_kill_switch,omitempty"`
-	FakeIPFilter         *[]string                     `json:"fake_ip_filter,omitempty"` // replaces the list; [] clears it
+	FakeIPFilter         *[]string                     `json:"fake_ip_filter,omitempty"`      // replaces the list; [] clears it
+	TUNExcludeAddress    *[]string                     `json:"tun_exclude_address,omitempty"` // likewise
+	SystemProxyBypass    *[]string                     `json:"system_proxy_bypass,omitempty"` // likewise
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
 	DNSRemoteDetour      *string                       `json:"dns_remote_detour,omitempty"` // proxy or direct

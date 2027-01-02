@@ -169,7 +169,7 @@ func TestServeSystemProxy(t *testing.T) {
 	if got := slices.Contains(c.HelperFeatures(), core.FeatureSystemProxy); got != core.HelperSetsSystemProxy {
 		t.Fatalf("feature listed: %v", got)
 	}
-	err := c.SetSystemProxy(context.Background(), true, "192.0.2.1", 7890)
+	err := c.SetSystemProxy(context.Background(), true, "192.0.2.1", 7890, nil)
 	if err == nil || strings.Contains(err.Error(), errNotLocal.Error()) != core.HelperSetsSystemProxy {
 		t.Fatalf("answer: %v", err)
 	}

@@ -47,7 +47,7 @@ func (f *fakeMac) run(args ...string) (string, error) {
 func TestNetworkSetupEnableAndGet(t *testing.T) {
 	f := &fakeMac{on: map[string]string{}}
 	n := networkSetup{run: f.run}
-	if err := n.enable("127.0.0.1", 7890); err != nil {
+	if err := n.enable("127.0.0.1", 7890, Bypass); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.on) != 6 || f.on["USB LAN/socksfirewallproxy"] != "127.0.0.1:7890" {
@@ -92,7 +92,7 @@ func TestAdminRequired(t *testing.T) {
 func TestNetworkSetupAdminRefusal(t *testing.T) {
 	denied := errors.New("networksetup -setwebproxy: " + ErrAdminRequired.Error())
 	f := &fakeMac{on: map[string]string{}, fail: "-setwebproxy Wi-Fi", failErr: denied}
-	if err := (networkSetup{run: f.run}).enable("127.0.0.1", 7890); err != denied {
+	if err := (networkSetup{run: f.run}).enable("127.0.0.1", 7890, Bypass); err != denied {
 		t.Fatalf("enable: %v", err)
 	}
 	if len(f.on) != 0 {

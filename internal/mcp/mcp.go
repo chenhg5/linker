@@ -419,6 +419,8 @@ var tools = []tool{
 			"ipv6":                   boolean("IPv6; false: names resolve to IPv4 only and IPv6 connections are refused (never sent around the proxy)"),
 			"tun_stack":              map[string]any{"type": "string", "enum": []string{"system", "gvisor", "mixed"}, "description": "enhanced mode's network stack"},
 			"tun_mtu":                map[string]any{"type": "integer", "description": "enhanced mode's interface MTU, 1280 to 9000; 0: the core's default"},
+			"tun_exclude_address":    strs("address ranges enhanced mode leaves alone (10.20.0.0/16): they go past Linker and its rules; replaces the list, [] clears it"),
+			"system_proxy_bypass":    strs("hosts the system proxy leaves out besides the built-in local ones: example.com, *.example.com, an address, 10.20.* or 10.20.0.0/16; replaces the list, [] clears it"),
 			"fake_ip_filter":         strs("names that keep their real answer while Fake IP is on: example.com, +.example.com (with subdomains), .example.com (subdomains only), *.example.com, geosite:<category>, rule-set:<name> (at most 500; replaces the list; [] clears it)"),
 			"tun_strict_route":       boolean("enhanced mode keeps traffic from going around the interface; false only to debug (DNS may leak)"),
 			"tun_kill_switch":        boolean("desktop: while enhanced mode is on, nothing leaves outside Linker, even when its core is not running (the local network stays reachable); turning enhanced mode off or stopping Linker lifts it. Only when the user asks"),

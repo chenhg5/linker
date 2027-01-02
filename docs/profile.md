@@ -23,6 +23,8 @@ tun_mtu: 1500                    # optional: enhanced mode's MTU, 1280-9000 (abs
 tun_strict_route: false          # optional: absent or true keeps strict routing (off only to debug)
 tun_kill_switch: true            # optional: macOS, Linux: nothing leaves outside Linker while enhanced mode is on (absent: off)
 fake_ip_filter: ["+.corp.example", "time.apple.com", "geosite:apple"]  # optional: real answers while Fake IP is on
+tun_exclude_address: [10.20.0.0/16]    # optional: address ranges enhanced mode leaves alone, see below
+system_proxy_bypass: ["*.corp.example"]  # optional: more hosts the system proxy leaves out, see below
 test_url: https://www.gstatic.com/generate_204
 
 dns:
@@ -809,6 +811,17 @@ rules:
 
 Each app with its own route gets a select group `App: <name>`; its member is the app's choice (here `Auto US`), so changing the choice later is a switch, not a profile edit.
 
+## Leaving addresses out
+
+`tun_exclude_address` lists addresses and ranges that stay out of enhanced mode's interface, for example another VPN's or a company network's (`10.20.0.0/16`, `203.0.113.7`, `fd12:3456::/32`; at most 200, and not every address at once).
+
+**These addresses bypass Linker.** They go the way the system would send them without it: no rule, line, log or Direct-mode app block applies to them. The [kill switch](enhanced-mode.md#kill-switch-macos-and-linux) does not know them: it lets local ranges through as always and blocks the others, so with the kill switch on an excluded public address does not connect (Linker warns).
+
+- It goes by address. With Fake IP on, a name gets a made-up address and so still goes through Linker; add the name to `fake_ip_filter` as well.
+- Enhanced mode on computers only: phones, the router gateway and the local proxy ports ignore it. The interface's own addresses and the fake IP ranges always stay in, whatever the list says.
+
+`system_proxy_bypass` lists more hosts that do not go through the system proxy, after the built-in ones (`localhost`, `127.0.0.1`, `::1`, `*.local`, `10.*`, `172.16.*`, `192.168.*`), which always stay: a name (`example.com`), what is below it (`*.example.com`), an address, `10.20.*` or a range (`10.20.0.0/16`); at most 200. Apps read the list themselves, so how far it applies is theirs: on GNOME give IPv4 ranges as `10.20.0.0/16`, not `10.20.*`. Windows knows no ranges: Linker writes an IPv4 one as the `10.20.*` entries that cover it and leaves IPv6 ones out. A change applies at once while the system proxy is on. Enhanced mode does not read this list.
+
 ## Nicknames
 
 `nicknames` maps node names to the names people see in the app. Rules and groups keep using node names, so renaming never changes routing. Set them on the Lines page or with `linker node nickname --name <node> --nickname <text>`.
@@ -1027,7 +1040,7 @@ Importing a whole Clash or Surge configuration (including migration) replaces th
 routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
 browser listen addresses, listeners, LAN access, enhanced mode (`tun`, `fake_ip`,
-`tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
+`tun_preserve_tailscale`, `tun_exclude_address`), `system_proxy_bypass`, `test_url`, DNS (remote, direct, hosts and policy),
 nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too, and so are [overrides](#overrides): they are applied to the imported routing, and the preview lists each with what of it no longer matches (a rule it deletes that the configuration does not have, say). An override that no longer fits at all (a rule naming a group the configuration does not have, a group name it now uses) does not stop the import: it is switched off (`enabled: false`, its operations kept) and the preview says why; fix it and switch it on again.
 
 When the imported configuration sets one of these to something else, the result

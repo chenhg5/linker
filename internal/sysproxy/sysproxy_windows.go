@@ -34,7 +34,7 @@ func open() (registry.Key, error) {
 	return k, nil
 }
 
-func enable(host string, port int) error {
+func enable(host string, port int, bypass []string) error {
 	k, err := open()
 	if err != nil {
 		return err
@@ -43,7 +43,7 @@ func enable(host string, port int) error {
 	if err := k.SetStringValue("ProxyServer", fmt.Sprintf("%s:%d", host, port)); err != nil {
 		return err
 	}
-	if err := k.SetStringValue("ProxyOverride", windowsOverride(Bypass)); err != nil {
+	if err := k.SetStringValue("ProxyOverride", windowsOverride(bypass)); err != nil {
 		return err
 	}
 	if err := k.SetDWordValue("ProxyEnable", 1); err != nil {

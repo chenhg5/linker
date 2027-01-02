@@ -34,8 +34,8 @@ type proxyHelperCore struct {
 
 func (c proxyHelperCore) HelperFeatures() []string         { return c.features }
 func (c proxyHelperCore) HelperReady(context.Context) bool { return c.ready }
-func (c proxyHelperCore) SetSystemProxy(_ context.Context, on bool, host string, port int) error {
-	*c.calls = append(*c.calls, fmt.Sprintf("%v %s:%d", on, host, port))
+func (c proxyHelperCore) SetSystemProxy(_ context.Context, on bool, host string, port int, bypass []string) error {
+	*c.calls = append(*c.calls, strings.TrimSpace(fmt.Sprintf("%v %s:%d %s", on, host, port, strings.Join(bypass, ","))))
 	return c.err
 }
 

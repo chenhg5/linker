@@ -895,6 +895,9 @@ func (c *compiler) inbounds() ([]any, error) {
 			}
 			tun["route_exclude_address"] = ex
 		}
+		if err := c.excludeFromTUN(tun); err != nil {
+			return nil, err
+		}
 		ins = append(ins, tun)
 	}
 	if c.r.GatewayOn() {

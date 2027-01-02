@@ -78,6 +78,7 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	p.TUNKillSwitch = current.TUNKillSwitch
 	p.TUN, p.TUNPreserveTailscale, p.FakeIP = current.TUN, current.TUNPreserveTailscale, current.FakeIP
 	p.FakeIPFilter = slices.Clone(current.FakeIPFilter)
+	p.TUNExcludeAddress, p.SystemProxyBypass = slices.Clone(current.TUNExcludeAddress), slices.Clone(current.SystemProxyBypass)
 	p.TestURL = current.TestURL
 	p.Nicknames, p.NetworkPolicies = current.Nicknames, current.NetworkPolicies
 	p.DeviceNames = maps.Clone(current.DeviceNames)

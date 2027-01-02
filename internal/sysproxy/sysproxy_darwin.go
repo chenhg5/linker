@@ -30,10 +30,10 @@ func networksetup(args ...string) (string, error) {
 	return string(out), nil
 }
 
-func enable(host string, port int) error { return system.enable(host, port) }
-func disable() error                     { return system.disable() }
-func disableAt(servers ...string) error  { return system.disableAt(servers...) }
-func get() (Status, error)               { return system.get() }
+func enable(host string, port int, bypass []string) error { return system.enable(host, port, bypass) }
+func disable() error                                      { return system.disable() }
+func disableAt(servers ...string) error                   { return system.disableAt(servers...) }
+func get() (Status, error)                                { return system.get() }
 
 // effective reads `scutil --proxy`, the proxies apps get from
 // SystemConfiguration (CFNetwork), for the network in use.
