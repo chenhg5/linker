@@ -392,6 +392,7 @@ type Service struct {
 	// settingsMu serializes settings writes (SetSettings, PatchSettings).
 	settingsMu sync.Mutex
 	usage      usageLog
+	lines      lineWatch // hand-picked lines that keep failing
 	// The network the computer is on (guarded by netMu alone) and what its
 	// policy overlays (netOv, guarded by mu). See network.go.
 	netMu    sync.Mutex
@@ -2719,12 +2720,9 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	g, ok := r.Group(req.Group)
-	if !ok {
-		return api.Change{}, reason(errorf(api.CodeNotFound, "`linker group list` shows groups", "no group %q", req.Group), api.ReasonGroupNotFound, "name", req.Group)
-	}
-	if g.Type != profile.GroupSelect {
-		return api.Change{}, errorf(api.CodeInvalid, "url-test groups pick automatically", "group %q is %s", req.Group, g.Type)
+	g, err := selectGroup(r, req.Group)
+	if err != nil {
+		return api.Change{}, err
 	}
 	if !contains(g.Members, req.Member) {
 		return api.Change{}, errorf(api.CodeNotFound, "members: "+strings.Join(g.Members, ", "), "group %q has no member %q", req.Group, req.Member)
@@ -2822,6 +2820,11 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 		known[g.Name] = true
 	}
 	s.delays.record(delays, time.Now(), known)
+	for _, d := range delays {
+		if d.Error == "" {
+			s.lines.answered(d.Name, s.now())
+		}
+	}
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 

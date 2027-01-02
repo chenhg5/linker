@@ -820,6 +820,9 @@ func routes(s *Service) http.Handler {
 		if err := decode(r, &req); err != nil {
 			return nil, err
 		}
+		if req.Fastest {
+			return s.SelectFastest(r.Context(), req)
+		}
 		return s.Select(req)
 	})
 	h("GET /v1/delays", func(r *http.Request) (any, error) { return s.DelaysQuery(r.URL.Query()) })

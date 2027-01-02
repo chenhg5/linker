@@ -653,6 +653,7 @@
     <string name="reason_core_port_busy_hint">結束佔用它的程式（常見是另一個代理軟體），或在「設定檔」頁把 listen 改成空閒連接埠。</string>
     <string name="reason_group_in_use_hint">先修改或刪除用到它的地方。</string>
     <string name="reason_group_not_found">沒有名為 %1$s 的策略群組</string>
+    <string name="reason_group_no_answer">%1$s 裡沒有能連上的線路</string>
     <string name="reason_group_auto_exists">%1$s 已經有自動群組 %2$s</string>
     <string name="reason_node_not_found">沒有名為 %1$s 的節點</string>
     <string name="reason_node_is_chain">%1$s 是鏈式線路，不是伺服器：請分享它的出口線路</string>

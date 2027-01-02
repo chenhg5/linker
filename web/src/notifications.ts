@@ -13,6 +13,15 @@ export function useNotificationToasts() {
   const since = useRef<number | null>(null); // null: not looked yet
   useEffect(() => {
     let stop = false;
+    const fastest = async (group: string) => {
+      toast.ok(t("line.testing"), { about: "fastest" });
+      try {
+        const ch = await api.selectFastest(group);
+        toast.ok(t("line.switched", { group, to: ch.summary_args?.member ?? "" }), { about: "fastest" });
+      } catch (e) {
+        toast.fail(e);
+      }
+    };
     const look = async () => {
       try {
         const n = await api.notifications(since.current ?? 0);
@@ -23,7 +32,8 @@ export function useNotificationToasts() {
           // Only those that come while the page is open, and in front.
           if (!first && document.hasFocus()) {
             const { title, body } = noteText(x, t);
-            toast.info(title, body);
+            const group = x.code === "group.selected_down" ? x.args?.group : undefined;
+            toast.info(title, body, group ? { label: t("line.fastest"), run: () => fastest(group) } : undefined);
           }
         }
         if (first && since.current === null) since.current = 0;

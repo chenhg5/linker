@@ -13,6 +13,7 @@ const (
 	EvSubLow          = "sub.low"                 // name: 90% of the data used
 	EvSubFailing      = "sub.failing"             // name: no update for a day; only the phone apps' notifications have it, not the event log
 	EvGroupFailover   = "group.failover"          // group, from, to: an automatic group left a line that stopped answering
+	EvSelectedDown    = "group.selected_down"     // group, node: a line picked by hand keeps failing; group is the group to move off it
 	EvGroupSmart      = "group.smart"             // group, from, to, reason: a smart group moved to a member that scores better
 	EvUpdateAvailable = "update.available"        // version, current: a newer Linker is out
 	EvTUNFailed       = "tun.failed"              // error: enhanced mode could not start; back to normal mode
@@ -31,6 +32,7 @@ const (
 var Events = map[string][]string{
 	EvSubExpired: {"name", "date"}, EvSubExhausted: {"name"}, EvSubExpiring: {"name", "date"}, EvSubLow: {"name"}, EvSubFailing: {"name"},
 	EvGroupFailover:   {"group", "from", "to"},
+	EvSelectedDown:    {"group", "node"},
 	EvGroupSmart:      {"group", "from", "to", "reason"},
 	EvUpdateAvailable: {"version", "current"},
 	EvTUNFailed:       {"error"}, EvHelperLost: nil, EvHelperReconnect: {"error"}, EvHelperRecovered: nil, EvHelperGaveUp: {"error"},
@@ -45,6 +47,7 @@ const (
 	NoteEnhanced     = "enhanced"     // enhanced mode failed, or the Helper stopped answering
 	NoteUpdate       = "update"       // a newer Linker is out
 	NoteFailover     = "failover"     // an automatic group switched away from a line that stopped answering
+	NoteLine         = "line"         // a line picked by hand keeps failing
 	NoteNetwork      = "network"      // a network policy took effect
 	NoteTemporary    = "temporary"    // a temporary rule ended
 	NoteModules      = "modules"      // a module has a newer version to look at
@@ -55,8 +58,8 @@ const (
 // NoteCategories are the categories in display order, and NoteDefaults
 // whether each is on when the person has not chosen.
 var (
-	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart, NoteBackup}
-	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false, NoteBackup: true}
+	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteLine, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart, NoteBackup}
+	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteLine: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false, NoteBackup: true}
 )
 
 // Notification is something Linker tells people about: made from a coded

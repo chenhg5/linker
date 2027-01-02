@@ -653,6 +653,7 @@
     <string name="reason_core_port_busy_hint">Quit the other program (often another proxy app), or pick a free port for listen on the Profile page.</string>
     <string name="reason_group_in_use_hint">Change or remove what uses it first.</string>
     <string name="reason_group_not_found">There is no policy group %1$s</string>
+    <string name="reason_group_no_answer">No line in %1$s answered</string>
     <string name="reason_group_auto_exists">%1$s already has an automatic group, %2$s</string>
     <string name="reason_node_not_found">There is no node %1$s</string>
     <string name="reason_node_is_chain">%1$s is a chained line, not a server: share its exit instead</string>
@@ -907,6 +908,7 @@
     <string name="reason_sub_exists__args" translatable="false">name</string>
     <string name="reason_core_port_busy__args" translatable="false">addr</string>
     <string name="reason_group_not_found__args" translatable="false">name</string>
+    <string name="reason_group_no_answer__args" translatable="false">name</string>
     <string name="reason_group_auto_exists__args" translatable="false">group,name</string>
     <string name="reason_node_not_found__args" translatable="false">name</string>
     <string name="reason_node_is_chain__args" translatable="false">name</string>

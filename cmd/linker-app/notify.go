@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -43,6 +45,12 @@ func newNotifier(ns *notifications.NotificationService, svc *daemon.Service, fro
 		if r.Error != nil {
 			return
 		}
+		if r.Response.ActionIdentifier == notify.FastestAction {
+			if group, _ := r.Response.UserInfo["group"].(string); group != "" {
+				go n.fastest(group)
+				return
+			}
+		}
 		page, _ := r.Response.UserInfo["page"].(string)
 		application.InvokeAsync(func() { show(page) })
 	})
@@ -78,12 +86,48 @@ func (n *notifier) send(x api.Notification) {
 		return
 	}
 	title, body := notify.Text(x, appLang())
-	_ = n.ns.SendNotification(notifications.NotificationOptions{
+	o := notifications.NotificationOptions{
 		ID:       fmt.Sprintf("linker-%d", x.ID),
 		Title:    title,
 		Body:     body,
 		ThreadID: x.Category,
 		Data:     map[string]any{"page": x.Page},
+	}
+	if x.Code == api.EvSelectedDown {
+		// Registered each time: the button's words follow the language.
+		err := n.ns.RegisterNotificationCategory(notifications.NotificationCategory{
+			ID:      api.EvSelectedDown,
+			Actions: []notifications.NotificationAction{{ID: notify.FastestAction, Title: notify.FastestLabel(appLang())}},
+		})
+		if err == nil {
+			o.CategoryID = api.EvSelectedDown
+			o.Data["group"] = x.Args["group"]
+			if n.ns.SendNotificationWithActions(o) == nil {
+				return
+			}
+			o.CategoryID = ""
+		}
+	}
+	_ = n.ns.SendNotification(o)
+}
+
+// fastest moves group to its fastest line, as the button on a notification
+// asks, and says what came of it. It takes as long as testing the lines.
+func (n *notifier) fastest(group string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ch, err := n.svc.SelectFastest(ctx, api.SelectRequest{Group: group, Fastest: true})
+	body := notify.FastestResult(group, ch.SummaryArgs["member"], appLang())
+	var e *api.Error
+	if errors.As(err, &e) && e.ReasonCode != api.ReasonGroupNoAnswer {
+		body = e.Message
+	}
+	_ = n.ns.SendNotification(notifications.NotificationOptions{
+		ID:       "linker-fastest",
+		Title:    "Linker",
+		Body:     body,
+		ThreadID: api.NoteLine,
+		Data:     map[string]any{"page": "locations"},
 	})
 }
 

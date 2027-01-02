@@ -91,7 +91,8 @@ changes and restores save one by themselves; Linker keeps the latest ten). To un
 
 **Test all nodes and pick the fastest.**
 - Latency: `linker node test --group Proxy` / `test_latency {group}`; then `get_delays`, and
-  `linker group select --group Proxy --member <fastest>` / `select_node`.
+  `linker group select --group Proxy --member <fastest>` / `select_node`. In one step:
+  `linker group select --group Proxy --fastest` / `select_node {group, fastest: true}`.
 - Real download speed (better, ~1 MB per node): `linker node speed` / `pick_fastest` moves the
   automatic groups to the fastest line.
 - One site slow or unreachable through Auto: `linker group probe --group Auto --dest host:443` /
@@ -172,6 +173,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | What | CLI | MCP |
 |---|---|---|
 | Switch a group's member (live) | `linker group select --group Proxy --member "Tokyo 02"` | `select_node` |
+| Notices about a hand-picked line that keeps failing (on by default; Linker never switches it by itself) | `linker notification set --line false` | `set_notifications {settings: {line: false}}` |
 | Use one subscription's lines only (main group and its auto group) | `linker sub use --name tapnow` (`manual`, `all`) | `use_subscription` |
 | Route a site, a kind of site, or everything else | `linker site route --domain openai.com --via auto` | `route_site` |
 | Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |

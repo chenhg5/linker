@@ -4770,7 +4770,7 @@ async function interactions(browser, base, api, shots) {
       const sw = (name) => page.locator(`section[aria-label="Notifications"] [role=switch][aria-label="${name}"]`);
       await sw("Subscription plans").waitFor();
       await until(async () => !(await sw("Subscription plans").isDisabled()), "switches loaded");
-      const want = { "Subscription plans": "true", "Enhanced mode problems": "true", "New versions": "true", "Line failovers": "false", "Network policies": "false" };
+      const want = { "Subscription plans": "true", "Enhanced mode problems": "true", "New versions": "true", "Your line stops working": "true", "Line failovers": "false", "Network policies": "false" };
       for (const [name, on] of Object.entries(want)) {
         if ((await sw(name).getAttribute("aria-checked")) !== on) throw new Error(`${name} is not ${on} by default`);
       }

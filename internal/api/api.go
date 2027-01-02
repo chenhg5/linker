@@ -402,7 +402,10 @@ type NamesRequest struct {
 type SelectRequest struct {
 	Group  string `json:"group"`
 	Member string `json:"member"`
-	DryRun bool   `json:"dry_run,omitempty"`
+	// Fastest tests the group's members and picks the fastest that
+	// answers, in place of Member. A dry run tests too.
+	Fastest bool `json:"fastest,omitempty"`
+	DryRun  bool `json:"dry_run,omitempty"`
 }
 
 // TestRequest is POST /v1/test. Empty Names tests every node.

@@ -277,7 +277,7 @@ const MAX_TOASTS = 4;
 const ToastCtx = createContext<{
   ok: (t: string, more?: { hint?: string; action?: ToastAction; about?: string }) => void;
   fail: (e: unknown) => void;
-  info: (title: string, body?: string) => void;
+  info: (title: string, body?: string, action?: ToastAction) => void;
   warn: (warnings?: readonly string[]) => void;
 }>({
   ok: () => {},
@@ -321,7 +321,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [items.length]);
   const { t } = useT();
   const ok = useCallback((text: string, more?: { hint?: string; action?: ToastAction; about?: string }) => push({ kind: "ok", text, ...more }), [push]);
-  const info = useCallback((title: string, body?: string) => push({ kind: "info", text: title, hint: body }), [push]);
+  const info = useCallback((title: string, body?: string, action?: ToastAction) => push({ kind: "info", text: title, hint: body, action }), [push]);
   const fail = useCallback(
     (e: unknown) => {
       if (e instanceof LinkerError) {

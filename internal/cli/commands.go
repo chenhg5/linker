@@ -1294,6 +1294,7 @@ func init() {
 				{Name: "subscription", Kind: KindOnOff, Usage: "a plan expiring, expired or running out of data"},
 				{Name: "enhanced", Kind: KindOnOff, Usage: "enhanced mode failed, or the Linker Helper stopped"},
 				{Name: "update", Kind: KindOnOff, Usage: "a newer Linker is out"},
+				{Name: "line", Kind: KindOnOff, Usage: "a line you picked by hand keeps failing (on by default)"},
 				{Name: "failover", Kind: KindOnOff, Usage: "an automatic group left a line that stopped answering"},
 				{Name: "network", Kind: KindOnOff, Usage: "a network policy took effect"},
 				{Name: "temporary", Kind: KindOnOff, Usage: "a temporary rule ended"},
@@ -2431,11 +2432,15 @@ func init() {
 			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "group", Kind: KindString, Required: true, Usage: "group name"},
-				{Name: "member", Kind: KindString, Required: true, Usage: "node, group or DIRECT"},
+				{Name: "member", Kind: KindString, Usage: "node, group or DIRECT (this or --fastest)"},
+				{Name: "fastest", Kind: KindBool, Usage: "test the group's members and pick the fastest line that answers (a dry run tests too)"},
 			},
 			Example: `linker group select --group Proxy --member "HK 01"`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/select", api.SelectRequest{Group: e.Str("group"), Member: e.Str("member"), DryRun: dry(e)})
+				if e.Bool("fastest") == (e.Str("member") != "") {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "give --member or --fastest"}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/select", api.SelectRequest{Group: e.Str("group"), Member: e.Str("member"), Fastest: e.Bool("fastest"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
