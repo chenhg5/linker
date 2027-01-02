@@ -52,7 +52,11 @@ func (s *Service) Settings() api.Settings {
 	trusted := append([]string{}, s.st.QuickLinksTrusted...)
 	silent, light, dock := !s.st.ShowAtLogin, s.st.LightweightWindow, s.st.HideDockIcon
 	out.UpdateReminders = ptrTo(!s.st.NoUpdateReminders)
+	guard := s.st.SystemProxyGuard
 	s.mu.Unlock()
+	if s.canGuardProxy() {
+		out.SystemProxyGuard = &guard
+	}
 	if s.appExe != "" {
 		out.MenuBarSpeed, out.MenuBarSpeedTraffic = &speed, &counts
 		out.QuickLinksTrusted = &trusted
@@ -66,6 +70,11 @@ func (s *Service) Settings() api.Settings {
 		}
 	}
 	return out
+}
+
+// canGuardProxy: this is a computer whose system proxy Linker sets.
+func (s *Service) canGuardProxy() bool {
+	return !s.mobile() && !s.server && s.systemProxyStatus() != nil
 }
 
 func ptrTo[T any](v T) *T { return &v }
@@ -197,6 +206,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	req.HideDockIcon, req.MenuBarStyle, req.MenuBarSpeedLines = p.HideDockIcon, p.MenuBarStyle, p.MenuBarSpeedLines
 	req.MenuBarSpeedTraffic = p.MenuBarSpeedTraffic
 	req.UpdateReminders = p.UpdateReminders
+	req.SystemProxyGuard = p.SystemProxyGuard
 	req.LogLevel = ""
 	if p.LogLevel != nil {
 		req.LogLevel = *p.LogLevel
@@ -321,6 +331,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if (req.LaunchSilently != nil || req.LightweightWindow != nil) && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "these are the Linker app's window settings", "not running inside the Linker app")
 	}
+	if req.SystemProxyGuard != nil && *req.SystemProxyGuard && !s.canGuardProxy() {
+		return api.Change{}, reason(errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually, or turn on enhanced mode", "Linker cannot set the system proxy here"), api.ReasonSysProxyNA)
+	}
 	if req.HideDockIcon != nil && (s.appExe == "" || !dockOS) {
 		return api.Change{}, errorf(api.CodeUnsupported, "the Dock icon setting is the Linker app's, on macOS", "not running inside the Linker app on macOS")
 	}
@@ -372,7 +385,13 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.st.Accent = req.Accent
 		s.saveState()
 	}
-	logChanged = logChanged || accentChanged
+	guardChanged := req.SystemProxyGuard != nil && *req.SystemProxyGuard != s.st.SystemProxyGuard
+	if guardChanged && !req.DryRun {
+		s.st.SystemProxyGuard = *req.SystemProxyGuard
+		s.proxyReapplied, s.proxyStamp = nil, ""
+		s.saveState()
+	}
+	logChanged = logChanged || accentChanged || guardChanged
 	s.mu.Unlock()
 	if (req.MenuBarSpeed != nil || req.MenuBarStyle != nil || req.MenuBarSpeedLines != nil || req.MenuBarSpeedTraffic != nil) && !req.DryRun {
 		s.mu.Lock()

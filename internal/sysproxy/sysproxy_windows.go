@@ -91,4 +91,9 @@ func effective() (Proxies, error) {
 	return parseWinINet(en == 1, server, pac), nil
 }
 
+func held(string) (Status, error) { return get() }
+
+// stamp: reading the registry costs no more than asking whether it changed.
+func stamp() string { return "" }
+
 func disableAt(...string) error { return ErrUnsupported }

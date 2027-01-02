@@ -35,6 +35,20 @@ func disable() error                     { return system.disable() }
 func disableAt(servers ...string) error  { return system.disableAt(servers...) }
 func get() (Status, error)               { return system.get() }
 
+func held(server string) (Status, error) {
+	eff, err := effective()
+	if err != nil {
+		return Status{}, err
+	}
+	return system.held(server, eff)
+}
+
+// stamp: macOS keeps every network service's proxies in this file, and
+// System Settings, networksetup and other programs all write it.
+func stamp() string {
+	return fileStamp("/Library/Preferences/SystemConfiguration/preferences.plist")
+}
+
 // effective reads `scutil --proxy`, the proxies apps get from
 // SystemConfiguration (CFNetwork), for the network in use.
 func effective() (Proxies, error) {

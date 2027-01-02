@@ -20,6 +20,7 @@ export const words = {
   menuSpeedTraffic: "menu bar tray status bar network speed proxied proxy only direct 菜单栏 選單列 托盘 系統匣 网速 網速 代理 直连 直連 строка меню трей скорость прокси напрямую نوار منو سینی سرعت پروکسی مستقیم",
   menuSpeedLines: "menu bar status bar network speed two lines narrow width 菜单栏 選單列 网速 網速 两行 兩行 宽度 寬度 строка меню скорость сети две строки نوار منو سرعت شبکه دو خط",
   links: "url scheme clash linker:// deep link 链接 連結 一键导入 一鍵匯入 ссылка ссылки схема پیوند لینک",
+  sysproxy: "system proxy guard restore vpn other program 系统代理 系統代理 守护 守護 改回 恢复 恢復 抢占 被改 системный прокси вернуть восстановить другая программа پروکسی سیستم بازگرداندن برنامهٔ دیگر",
   tun: "tun vpn virtual network card adapter enhanced mode helper global all apps games 增强 增強 虚拟网卡 虛擬網卡 网卡 網卡 全局 接管 游戏 遊戲 впн виртуальный адаптер сетевая карта глобальный все приложения игры расширенный وی‌پی‌ان فیلترشکن کارت شبکه مجازی همه برنامه‌ها بازی تقویت‌شده",
   tailscale: "tailscale zerotier vpn mesh bypass 组网 組網 绕过 繞過 впн сеть обход وی‌پی‌ان شبکه دور زدن",
   lan: "lan share gateway phone tv devices 局域网 區域網路 共享 网关 閘道 手机 手機 电视 電視 热点 локальная сеть раздача шлюз телефон телевизор устройства شبکه محلی اشتراک‌گذاری دروازه گوشی تلفن تلویزیون دستگاه",

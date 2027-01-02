@@ -67,6 +67,10 @@ type osProxy struct{}
 func (osProxy) Enable(h string, p int) error  { return sysproxy.Enable(h, p) }
 func (osProxy) Disable() error                { return sysproxy.Disable() }
 func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
+func (osProxy) Held(server string) (sysproxy.Status, error) {
+	return sysproxy.Held(server)
+}
+func (osProxy) Stamp() string { return sysproxy.Stamp() }
 
 // Config configures a Service.
 type Config struct {
@@ -211,6 +215,9 @@ type state struct {
 	NoUpdateReminders bool `json:"no_update_reminders,omitempty"`
 	// LANGateway: LAN devices may use this computer as their gateway
 	// (desktop gateway, in enhanced mode). A setting of this computer.
+	// SystemProxyGuard: put the OS proxy back when another program changes
+	// it (settings system_proxy_guard).
+	SystemProxyGuard    bool   `json:"system_proxy_guard,omitempty"`
 	GatewayKeepAwake    bool   `json:"gateway_keep_awake,omitempty"`
 	GatewayKeepLidAwake bool   `json:"gateway_keep_lid_awake,omitempty"`
 	LANGateway          bool   `json:"lan_gateway,omitempty"`
@@ -365,9 +372,11 @@ type Service struct {
 	proxied   proxiedSpeed
 	// proxyReapplied: when checkSystemProxy turned the OS proxy back on.
 	proxyReapplied []time.Time
-	http           *http.Client
-	pub            *http.Client // providers' rule lists (publicClient)
-	pubOnce        sync.Once
+	// proxyStamp is sysproxy.Stamp when the guard last looked.
+	proxyStamp string
+	http       *http.Client
+	pub        *http.Client // providers' rule lists (publicClient)
+	pubOnce    sync.Once
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
@@ -2087,6 +2096,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 		if err := s.enableSystemProxy(); err != nil {
 			return ch, sysErr(err)
 		}
+		s.proxyReapplied = nil // asked for: Linker holds it again
 	} else {
 		sum(api.SumSysProxyOff, "system proxy off").set(&ch)
 		if req.DryRun {

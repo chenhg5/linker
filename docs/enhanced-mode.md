@@ -253,6 +253,19 @@ Either way there is no saved state that a crash could leave behind, unlike macOS
 
 The routing rules enhanced mode adds (`ip rule`) are in a range of the helper's own (table `24000`+ and priorities `20000`+, different for the preview helper, away from sing-box's defaults that other tools use). The core removes them when it stops; if the helper is killed before that, they are harmless (their table is empty once the interface is gone) and the helper removes exactly those when it starts again. `scripts/tun-e2e` tests both, including a `kill -9`.
 
+### When another program changes the system proxy
+
+A VPN, another proxy app or a company tool may turn the system proxy off or
+point it at itself. By default Linker turns it back on when it was turned
+off, at most 3 times an hour, and leaves it to a program that points it at
+itself. With **Settings › Put the system proxy back when another program
+changes it** (`linker settings set --system-proxy-guard`, off by default)
+Linker sets it back in both cases, within a few seconds, and tells you. If
+the other program does not give in, Linker stops after 3 times in 10 minutes,
+says so, and leaves the system proxy alone until you turn it on again.
+An automatic proxy configuration (PAC file) set by another program is not
+removed.
+
 ### Setting the system proxy
 
 macOS lets only an administrator change the system proxy when the account is

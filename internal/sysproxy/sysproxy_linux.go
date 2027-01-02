@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -310,6 +311,17 @@ func (k kde) get() (Status, error) {
 func effective() (Proxies, error) {
 	st, err := get()
 	return fromStatus(st), err
+}
+
+func held(string) (Status, error) { return get() }
+
+// stamp: GSettings are kept in dconf's database, KDE's in kioslaverc.
+func stamp() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return fileStamp(filepath.Join(dir, "dconf", "user"), filepath.Join(dir, "kioslaverc"))
 }
 
 func disableAt(...string) error { return ErrUnsupported }
