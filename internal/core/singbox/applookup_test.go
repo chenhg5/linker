@@ -27,22 +27,37 @@ import (
 // stops the build here.
 var _ func(context.Context, adapter.Router, log.ContextLogger, string, option.TunInboundOptions) (adapter.Inbound, error) = tun.NewInbound
 
-// fakeTable is a TCP table for tests.
+// fakeTable is a TCP table for tests: each read takes delay.
 type fakeTable struct {
 	mu    sync.Mutex
 	rows  []tcpRow
+	delay time.Duration
 	err   error
 	reads int
+	ended time.Time
+	gate  chan struct{} // when set, a read waits here after it has copied the rows
+	began chan struct{}
 }
 
 func (f *fakeTable) read(each func(tcpRow)) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	rows, delay, err, gate, began := append([]tcpRow(nil), f.rows...), f.delay, f.err, f.gate, f.began
 	f.reads++
-	for _, r := range f.rows {
+	f.mu.Unlock()
+	if began != nil {
+		began <- struct{}{}
+	}
+	if gate != nil {
+		<-gate
+	}
+	time.Sleep(delay)
+	for _, r := range rows {
 		each(r)
 	}
-	return f.err
+	f.mu.Lock()
+	f.ended = time.Now()
+	f.mu.Unlock()
+	return err
 }
 
 func (f *fakeTable) set(rows ...tcpRow) {
@@ -68,63 +83,134 @@ func connKey(port uint16) appKey {
 	return appKey{netip.AddrPortFrom(netip.MustParseAddr("172.19.0.1"), port), netip.MustParseAddrPort("203.0.113.9:443")}
 }
 
+// queue leaves the lookup of k to the worker, as under load.
+func queue(l *appLookup, k appKey) *appEntry {
+	l.mu.Lock()
+	e := l.expectLocked(k, false)
+	l.mu.Unlock()
+	l.wakeWorker()
+	return e
+}
+
 func rowFor(k appKey, pid uint32) tcpRow { return tcpRow{local: k.src, remote: k.dst, pid: pid} }
 
+// fakeLookup never queues, as where a rule could need the app at the SYN.
 func fakeLookup(f *fakeTable) *appLookup {
 	l := newAppLookupWith(f.read, fakePath)
 	l.own = []netip.Addr{netip.MustParseAddr("172.19.0.1")}
 	return l
 }
 
-func TestAppLookupAnswers(t *testing.T) {
-	f := &fakeTable{}
+func runningLookup(t *testing.T, f *fakeTable) *appLookup {
+	t.Helper()
 	l := fakeLookup(f)
-	a, closed, hidden, reused := connKey(1000), connKey(1001), connKey(1002), connKey(1003)
-	other := reused
-	other.dst = netip.MustParseAddrPort("198.51.100.1:80")
-	f.set(rowFor(a, 0), rowFor(a, 7), rowFor(closed, 0), rowFor(hidden, 99), rowFor(other, 8))
-	for _, c := range []struct {
-		name  string
-		key   appKey
-		want  string
-		reads int // at the SYN, and again when routed if it found nothing
-	}{
-		{"an app", a, `C:\app7.exe`, 1},
-		{"already closed", closed, "", 2},
-		{"a process that may not be opened", hidden, "", 1},
-		{"its port is another app's by now", reused, "", 2},
-		{"not in the table", connKey(1004), "", 2},
-	} {
-		before := f.count()
-		for _, o := range []*adapter.ConnectionOwner{l.opened(c.key), l.owner(c.key)} {
-			if c.reads == 2 {
-				if o != nil {
-					t.Errorf("%s: got %+v, want it left to sing-box", c.name, o)
-				}
-			} else if o == nil || o.ProcessPath != c.want || o.UserId != -1 {
-				t.Errorf("%s: got %+v, want path %q", c.name, o, c.want)
+	l.arm(enhancedOptions(t, `{"action":"sniff"}`))
+	if !l.armed.Load() {
+		t.Fatal("not armed")
+	}
+	t.Cleanup(l.Close)
+	return l
+}
+
+func enhancedOptions(t *testing.T, rules string) option.Options {
+	t.Helper()
+	opts, err := parse(boxContext(context.Background(), nil), []byte(`{"outbounds":[{"type":"direct","tag":"DIRECT"}],"route":{"find_process":true,"rules":[`+rules+`]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return opts
+}
+
+func TestAppLookupAnswers(t *testing.T) {
+	for _, queues := range []bool{true, false} {
+		f := &fakeTable{}
+		l := fakeLookup(f)
+		if queues {
+			l = runningLookup(t, f)
+		}
+		a, closed, hidden, reused := connKey(1000), connKey(1001), connKey(1002), connKey(1003)
+		other := reused
+		other.dst = netip.MustParseAddrPort("198.51.100.1:80")
+		f.set(rowFor(a, 0), rowFor(a, 7), rowFor(closed, 0), rowFor(hidden, 99), rowFor(other, 8))
+		for _, c := range []struct {
+			name  string
+			key   appKey
+			found bool // else it is left to sing-box
+			want  string
+		}{
+			{"an app", a, true, `C:\app7.exe`},
+			{"already closed", closed, false, ""},
+			{"a process that may not be opened", hidden, true, ""},
+			{"its port is another app's by now", reused, false, ""},
+			{"not in the table", connKey(1004), false, ""},
+		} {
+			before := f.count()
+			atSYN, o := l.opened(c.key), l.owner(context.Background(), c.key)
+			if (o != nil) != c.found || o != nil && (o.ProcessPath != c.want || o.UserId != -1) {
+				t.Errorf("%s (queues %v): got %+v, want path %q, found %v", c.name, queues, o, c.want, c.found)
+			}
+			if want := map[bool]*adapter.ConnectionOwner{true: noApp, false: o}[queues]; atSYN != want {
+				t.Errorf("%s (queues %v): rules at the SYN see %+v, want %+v", c.name, queues, atSYN, want)
+			}
+			if n := f.count() - before; n != 1 {
+				t.Errorf("%s (queues %v): %d reads", c.name, queues, n)
 			}
 		}
-		if n := f.count() - before; n != c.reads {
-			t.Errorf("%s: %d reads, want %d", c.name, n, c.reads)
+		// A connection sing-box routes without the check first.
+		if o := l.owner(context.Background(), a); o == nil || o.ProcessID != 7 {
+			t.Errorf("queues %v, not opened first: %+v", queues, o)
 		}
-	}
-	// A connection sing-box routes without the check first.
-	if o := l.owner(a); o == nil || o.ProcessID != 7 {
-		t.Errorf("not opened first: %+v", o)
-	}
-	f.err = errors.New("no table")
-	if l.opened(a) != nil || l.owner(a) != nil {
-		t.Error("a failed read must leave the lookup to sing-box")
-	}
-	if len(l.answers) != 0 {
-		t.Errorf("%d answers left behind", len(l.answers))
+		f.mu.Lock()
+		f.err = errors.New("no table")
+		f.mu.Unlock()
+		l.opened(a)
+		for range 2 {
+			if o := l.owner(context.Background(), a); o != nil {
+				t.Errorf("queues %v: a failed read must leave the lookup to sing-box, got %+v", queues, o)
+			}
+		}
+		l.mu.Lock()
+		if len(l.entries) != 0 {
+			t.Errorf("queues %v: %d answers left behind", queues, len(l.entries))
+		}
+		l.mu.Unlock()
 	}
 }
 
-// An answer nobody came for is not given to a later connection with the same
-// addresses, and does not stay.
+// A connection queued while a read runs is not answered from it: the
+// port's row there may be its former app's.
+func TestAppLookupNeverUsesAnOlderRead(t *testing.T) {
+	f := &fakeTable{gate: make(chan struct{}), began: make(chan struct{}, 8)}
+	l := runningLookup(t, f)
+	k := connKey(1000)
+	f.set(rowFor(k, 7))
+	queue(l, connKey(1))
+	<-f.began // has read app 7's row
+	f.set(rowFor(k, 8))
+	queue(l, k)
+	close(f.gate)
+	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 8 {
+		t.Fatalf("got %+v, want app 8", o)
+	}
+}
+
+// An answer nobody came for is not given to a later connection with the
+// same addresses.
 func TestAppLookupReusedAddresses(t *testing.T) {
+	f := &fakeTable{}
+	l := runningLookup(t, f)
+	k := connKey(1000)
+	f.set(rowFor(k, 7))
+	<-queue(l, k).done // the app gave up
+	f.set(rowFor(k, 8))
+	l.opened(k)
+	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 8 {
+		t.Fatalf("got %+v, want app 8", o)
+	}
+}
+
+// Nor does it stay, or answer once it is old.
+func TestAppLookupOldAnswers(t *testing.T) {
 	f := &fakeTable{}
 	l := fakeLookup(f)
 	now := time.Now()
@@ -133,36 +219,34 @@ func TestAppLookupReusedAddresses(t *testing.T) {
 	f.set(rowFor(k, 7))
 	l.opened(k)
 	f.set(rowFor(k, 8))
-	l.opened(k)
-	if o := l.owner(k); o == nil || o.ProcessID != 8 {
+	if o := l.opened(k); o == nil || o.ProcessID != 8 {
 		t.Errorf("a new SYN: got %+v, want app 8", o)
 	}
-	l.opened(k)
 	f.set(rowFor(k, 9))
-	now = now.Add(appAnswerTTL + time.Second)
-	if o := l.owner(k); o == nil || o.ProcessID != 9 {
+	now = now.Add(appEntryTTL + time.Second)
+	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 9 {
 		t.Errorf("after the answer went stale: got %+v, want app 9", o)
 	}
 	l.opened(k)
-	now = now.Add(appAnswerTTL + time.Second)
+	now = now.Add(appEntryTTL + time.Second)
 	l.opened(connKey(1))
-	if len(l.answers) != 0 {
-		t.Errorf("%d old answers kept", len(l.answers))
+	if _, kept := l.entries[k]; kept || len(l.entries) != 1 {
+		t.Errorf("old answers kept: %d", len(l.entries))
 	}
 }
 
 func TestAppLookupBounded(t *testing.T) {
 	f := &fakeTable{}
 	l := fakeLookup(f)
-	for p := range appAnswersMax + 10 {
+	for p := range appEntriesMax + 10 {
 		k := connKey(uint16(p + 1))
 		f.set(rowFor(k, 7))
 		l.opened(k)
 	}
-	if len(l.answers) != appAnswersMax {
-		t.Errorf("%d answers, want %d", len(l.answers), appAnswersMax)
+	if len(l.entries) != appEntriesMax {
+		t.Errorf("%d answers, want %d", len(l.entries), appEntriesMax)
 	}
-	if o := l.owner(connKey(appAnswersMax + 10)); o == nil || o.ProcessID != 7 {
+	if o := l.owner(context.Background(), connKey(appEntriesMax+10)); o == nil || o.ProcessID != 7 {
 		t.Errorf("beyond the bound: %+v", o)
 	}
 }
@@ -171,6 +255,144 @@ func TestAppLookupSwitchedOff(t *testing.T) {
 	t.Setenv("LINKER_SHARED_APP_LOOKUP", "off")
 	if newAppLookup() != nil {
 		t.Error("in use although it is switched off")
+	}
+}
+
+// One connection at a time waits for its own read and nothing more, as
+// with sing-box's lookup.
+func TestAppLookupRareIsImmediate(t *testing.T) {
+	var b readBudget
+	now := time.Unix(1000, 0)
+	for i := range 200 { // a 5 ms read every 30 ms
+		if w := b.wait(now); w != 0 {
+			t.Fatalf("read %d waits %v", i, w)
+		}
+		b.spent(now, now.Add(5*time.Millisecond))
+		now = now.Add(30 * time.Millisecond)
+	}
+	// A page's burst after a quiet moment, on a computer with slow reads.
+	b = readBudget{}
+	for i := range 4 {
+		if w := b.wait(now); w != 0 {
+			t.Fatalf("burst read %d waits %v", i, w)
+		}
+		b.spent(now, now.Add(10*time.Millisecond))
+		now = now.Add(10 * time.Millisecond)
+	}
+}
+
+func TestAppLookupBudgetUnderLoad(t *testing.T) {
+	for _, read := range []time.Duration{time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond} {
+		var b readBudget
+		start := time.Unix(1000, 0)
+		now, busy := start, time.Duration(0)
+		for now.Sub(start) < 30*time.Second {
+			w := b.wait(now)
+			if w > readMaxWait {
+				t.Fatalf("waits %v", w)
+			}
+			now = now.Add(w)
+			b.spent(now, now.Add(read))
+			now, busy = now.Add(read), busy+read
+		}
+		if share := busy.Seconds() / now.Sub(start).Seconds(); share > 0.30 {
+			t.Errorf("%v reads take %.0f%% of the time", read, share*100)
+		}
+	}
+}
+
+// Many connections at once share reads (#627).
+func TestAppLookupSharesReads(t *testing.T) {
+	f := &fakeTable{delay: 10 * time.Millisecond}
+	l := runningLookup(t, f)
+	var rows []tcpRow
+	for i := range 200 {
+		rows = append(rows, rowFor(connKey(uint16(1000+i)), uint32(100+i)))
+	}
+	f.set(rows...)
+	var wg sync.WaitGroup
+	for i := range 200 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			k := connKey(uint16(1000 + i))
+			l.opened(k)
+			if o := l.owner(context.Background(), k); o == nil || o.ProcessID != uint32(100+i) {
+				t.Errorf("connection %d: %+v", i, o)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := f.count(); n > 20 {
+		t.Errorf("200 connections took %d reads", n)
+	}
+}
+
+// While reads are rare the packet loop looks the app up itself, so an app
+// that closes at once is still known; under load it never waits for a read.
+func TestAppLookupOnThePacketLoop(t *testing.T) {
+	f := &fakeTable{delay: 50 * time.Millisecond} // well over readRare, for slow test machines
+	l := runningLookup(t, f)
+	k := connKey(1000)
+	f.set(rowFor(k, 7))
+	l.opened(k)
+	f.set() // closed already
+	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 7 {
+		t.Fatalf("got %+v, want app 7 from a read as the connection opened", o)
+	}
+	// Reads are not rare any more.
+	f.mu.Lock()
+	f.gate = make(chan struct{})
+	f.mu.Unlock()
+	passed := make(chan struct{})
+	go func() {
+		for i := range 50 {
+			l.opened(connKey(uint16(2000 + i)))
+		}
+		close(passed)
+	}()
+	select {
+	case <-passed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the packet loop waits for a read")
+	}
+	close(f.gate)
+}
+
+func TestAppLookupClose(t *testing.T) {
+	f := &fakeTable{gate: make(chan struct{}), began: make(chan struct{}, 8)}
+	l := runningLookup(t, f)
+	queue(l, connKey(1))
+	<-f.began
+	got := make(chan *adapter.ConnectionOwner)
+	go func() { got <- l.owner(context.Background(), connKey(2)) }()
+	go l.Close()
+	if o := <-got; o != nil {
+		t.Errorf("got %+v after closing", o)
+	}
+	close(f.gate)
+	l.Close()
+	(*appLookup)(nil).Close()
+}
+
+func TestAppLookupOnlyWhereTheSniffRuleComesFirst(t *testing.T) {
+	sniff := `{"action":"sniff"}`
+	ipv6 := `{"type":"logical","mode":"and","rules":[{"ip_version":6},{"ip_is_private":true,"invert":true},{"process_path":["x"],"invert":true}],"action":"reject"}`
+	for _, c := range []struct {
+		name, rules string
+		want        bool
+	}{
+		{"sniff first", sniff, true},
+		{"LAN sources and IPv6 off first", `{"source_ip_cidr":["10.0.0.0/8"],"invert":true,"action":"reject"},` + ipv6 + `,` + sniff, true},
+		{"no sniffing", `{"port":25,"action":"reject"}`, false},
+		{"an app rule first", `{"process_name":["a.exe"],"action":"reject"},` + sniff, false},
+		{"an app in a logical rule first", `{"type":"logical","mode":"or","rules":[{"ip_version":6},{"process_name":["a.exe"]}],"action":"reject"},` + sniff, false},
+		{"a rule set first", `{"rule_set":["s"],"action":"reject"},` + sniff, false},
+		{"sniffing one port first", `{"port":443,"action":"sniff"},{"process_name":["a.exe"],"action":"reject"},` + sniff, false},
+	} {
+		if got := sniffBeforeApps(enhancedOptions(t, c.rules)); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -266,6 +488,26 @@ func TestPinnedRouterKeepsProcessInfo(t *testing.T) {
 	}
 }
 
+// Pinned sing-box: for TCP, a sniff rule ends the check of a new connection
+// before the rules after it, so no rule misses the app there.
+func TestPinnedRouterSniffEndsPreMatchForTCP(t *testing.T) {
+	app := `{"process_path":["/set/by/linker"],"action":"reject"}`
+	md := adapter.InboundContext{
+		Inbound: "tun-in", InboundType: C.TypeTun, Network: N.NetworkTCP,
+		Source:      M.ParseSocksaddr("172.19.0.1:1000"),
+		Destination: M.ParseSocksaddr("203.0.113.9:443"),
+		ProcessInfo: &adapter.ConnectionOwner{ProcessPath: "/set/by/linker", UserId: -1},
+	}
+	with, _ := pinnedRouter(t, `{"action":"sniff"},`+app)
+	if got := with.PreMatch(md, nil).Action; got != adapter.PreMatchContinue {
+		t.Errorf("after a sniff rule: action %v, want continue", got)
+	}
+	without, _ := pinnedRouter(t, app)
+	if got := without.PreMatch(md, nil).Action; got != adapter.PreMatchReject {
+		t.Errorf("without one: action %v, want reject (the test no longer shows the difference)", got)
+	}
+}
+
 // recordingRouter stands for the box's router.
 type recordingRouter struct {
 	adapter.Router
@@ -286,7 +528,7 @@ func TestAppRouter(t *testing.T) {
 	f := &fakeTable{}
 	k := connKey(1000)
 	f.set(rowFor(k, 7))
-	l := fakeLookup(f)
+	l := runningLookup(t, f)
 	inner := &recordingRouter{need: true}
 	r := &appRouter{Router: inner, apps: l}
 	md := func(network, src, dst string) adapter.InboundContext {
@@ -294,17 +536,28 @@ func TestAppRouter(t *testing.T) {
 	}
 	tcp := md("tcp", "172.19.0.1:1000", "203.0.113.9:443")
 	r.PreMatch(tcp, nil)
+	if inner.md.ProcessInfo != noApp {
+		t.Error("the packet loop's check would look the app up")
+	}
+	// Where a rule could ask before the sniff rule, it gets the app.
+	never := &appRouter{Router: inner, apps: fakeLookup(f)}
+	never.PreMatch(tcp, nil)
 	if p := inner.md.ProcessInfo; p == nil || p.ProcessPath != `C:\app7.exe` {
 		t.Errorf("rules that refuse a connection as it opens see %+v", p)
 	}
+	before := f.count()
 	f.set()          // the app has closed it by the time it is routed
 	tcp.Network = "" // as the TUN inbound routes it
 	r.RouteConnectionEx(context.Background(), nil, tcp, nil)
 	if p := inner.md.ProcessInfo; p == nil || p.ProcessPath != `C:\app7.exe` {
 		t.Errorf("routed with %+v", p)
 	}
-	if f.count() != 1 {
-		t.Errorf("%d reads for one connection", f.count())
+	if p := inner.md.ProcessInfo; f.count() != before {
+		t.Errorf("read again when routed (%+v)", p)
+	}
+	never.RouteConnectionEx(context.Background(), nil, tcp, nil)
+	if p := inner.md.ProcessInfo; p == nil || p.ProcessPath != `C:\app7.exe` || f.count() != before {
+		t.Errorf("never queued: routed with %+v, %d more reads", p, f.count()-before)
 	}
 	for name, m := range map[string]adapter.InboundContext{
 		"UDP":            md("udp", "172.19.0.1:1000", "203.0.113.9:443"),
@@ -340,7 +593,7 @@ func TestAppCounter(t *testing.T) {
 	}
 }
 
-// The TUN inbound gets the router that looks apps up.
+// The TUN inbound gets the router that shares lookups.
 func TestTUNInboundUsesAppLookup(t *testing.T) {
 	l := newAppLookupWith((&fakeTable{}).read, fakePath)
 	ctx, cancel := context.WithCancel(service.ContextWith[*appLookup](boxContext(context.Background(), nil), l))

@@ -387,6 +387,7 @@ func (c *Core) startLocked(rest, same []byte, lims map[string]core.Limit) error 
 	// Last: listeners' speed limits wrap what the others hand on.
 	c.limits.setAll(lims)
 	b.Router().AppendTracker(checkAware{&limitTracker{limits: c.limits}})
+	apps.arm(opts)
 	// Before the box starts to capture.
 	oneWayStop := func() {}
 	if c.platform == nil {
@@ -395,6 +396,7 @@ func (c *Core) startLocked(rest, same []byte, lims map[string]core.Limit) error 
 	if err := b.Start(); err != nil {
 		_ = b.Close()
 		oneWayStop()
+		apps.Close()
 		owner.Close()
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
@@ -424,7 +426,7 @@ func (c *Core) stopLocked() error {
 		return nil
 	}
 	err := c.box.Close()
-	c.apps.Store(nil)
+	c.apps.Swap(nil).Close()
 	c.owner.Close()
 	c.cancel()
 	if c.tunRelease != nil {
