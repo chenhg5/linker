@@ -94,10 +94,16 @@ func queue(l *appLookup, k appKey) *appEntry {
 
 func rowFor(k appKey, pid uint32) tcpRow { return tcpRow{local: k.src, remote: k.dst, pid: pid} }
 
-func runningLookup(t *testing.T, f *fakeTable) *appLookup {
-	t.Helper()
+// fakeLookup never queues, as where a rule could need the app at the SYN.
+func fakeLookup(f *fakeTable) *appLookup {
 	l := newAppLookupWith(f.read, fakePath)
 	l.own = []netip.Addr{netip.MustParseAddr("172.19.0.1")}
+	return l
+}
+
+func runningLookup(t *testing.T, f *fakeTable) *appLookup {
+	t.Helper()
+	l := fakeLookup(f)
 	l.arm(enhancedOptions(t, `{"action":"sniff"}`))
 	if !l.armed.Load() {
 		t.Fatal("not armed")
@@ -116,43 +122,58 @@ func enhancedOptions(t *testing.T, rules string) option.Options {
 }
 
 func TestAppLookupAnswers(t *testing.T) {
-	f := &fakeTable{}
-	l := runningLookup(t, f)
-	a, closed, hidden, reused := connKey(1000), connKey(1001), connKey(1002), connKey(1003)
-	other := reused
-	other.dst = netip.MustParseAddrPort("198.51.100.1:80")
-	f.set(rowFor(a, 0), rowFor(a, 7), rowFor(closed, 0), rowFor(hidden, 99), rowFor(other, 8))
-	for _, c := range []struct {
-		name string
-		key  appKey
-		want string
-	}{
-		{"an app", a, `C:\app7.exe`},
-		{"already closed", closed, ""},
-		{"a process that may not be opened", hidden, ""},
-		{"its port is another app's by now", reused, ""},
-		{"not in the table", connKey(1004), ""},
-	} {
-		l.expect(c.key)
-		o := l.owner(context.Background(), c.key)
-		if o == nil || o.ProcessPath != c.want || o.UserId != -1 {
-			t.Errorf("%s: got %+v, want path %q", c.name, o, c.want)
+	for _, queues := range []bool{true, false} {
+		f := &fakeTable{}
+		l := fakeLookup(f)
+		if queues {
+			l = runningLookup(t, f)
 		}
-	}
-	// A connection sing-box routes without the check first.
-	if o := l.owner(context.Background(), a); o == nil || o.ProcessID != 7 {
-		t.Errorf("not expected first: %+v", o)
-	}
-	f.mu.Lock()
-	f.err = errors.New("no table")
-	f.mu.Unlock()
-	if o := l.owner(context.Background(), a); o != nil {
-		t.Errorf("a failed read must leave the lookup to sing-box, got %+v", o)
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.entries) != 0 {
-		t.Errorf("%d answers left behind", len(l.entries))
+		a, closed, hidden, reused := connKey(1000), connKey(1001), connKey(1002), connKey(1003)
+		other := reused
+		other.dst = netip.MustParseAddrPort("198.51.100.1:80")
+		f.set(rowFor(a, 0), rowFor(a, 7), rowFor(closed, 0), rowFor(hidden, 99), rowFor(other, 8))
+		for _, c := range []struct {
+			name  string
+			key   appKey
+			found bool // else it is left to sing-box
+			want  string
+		}{
+			{"an app", a, true, `C:\app7.exe`},
+			{"already closed", closed, false, ""},
+			{"a process that may not be opened", hidden, true, ""},
+			{"its port is another app's by now", reused, false, ""},
+			{"not in the table", connKey(1004), false, ""},
+		} {
+			before := f.count()
+			atSYN, o := l.opened(c.key), l.owner(context.Background(), c.key)
+			if (o != nil) != c.found || o != nil && (o.ProcessPath != c.want || o.UserId != -1) {
+				t.Errorf("%s (queues %v): got %+v, want path %q, found %v", c.name, queues, o, c.want, c.found)
+			}
+			if want := map[bool]*adapter.ConnectionOwner{true: noApp, false: o}[queues]; atSYN != want {
+				t.Errorf("%s (queues %v): rules at the SYN see %+v, want %+v", c.name, queues, atSYN, want)
+			}
+			if n := f.count() - before; n != 1 {
+				t.Errorf("%s (queues %v): %d reads", c.name, queues, n)
+			}
+		}
+		// A connection sing-box routes without the check first.
+		if o := l.owner(context.Background(), a); o == nil || o.ProcessID != 7 {
+			t.Errorf("queues %v, not opened first: %+v", queues, o)
+		}
+		f.mu.Lock()
+		f.err = errors.New("no table")
+		f.mu.Unlock()
+		l.opened(a)
+		for range 2 {
+			if o := l.owner(context.Background(), a); o != nil {
+				t.Errorf("queues %v: a failed read must leave the lookup to sing-box, got %+v", queues, o)
+			}
+		}
+		l.mu.Lock()
+		if len(l.entries) != 0 {
+			t.Errorf("queues %v: %d answers left behind", queues, len(l.entries))
+		}
+		l.mu.Unlock()
 	}
 }
 
@@ -182,9 +203,58 @@ func TestAppLookupReusedAddresses(t *testing.T) {
 	f.set(rowFor(k, 7))
 	<-queue(l, k).done // the app gave up
 	f.set(rowFor(k, 8))
-	l.expect(k)
+	l.opened(k)
 	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 8 {
 		t.Fatalf("got %+v, want app 8", o)
+	}
+}
+
+// Nor does it stay, or answer once it is old.
+func TestAppLookupOldAnswers(t *testing.T) {
+	f := &fakeTable{}
+	l := fakeLookup(f)
+	now := time.Now()
+	l.now = func() time.Time { return now }
+	k := connKey(1000)
+	f.set(rowFor(k, 7))
+	l.opened(k)
+	f.set(rowFor(k, 8))
+	if o := l.opened(k); o == nil || o.ProcessID != 8 {
+		t.Errorf("a new SYN: got %+v, want app 8", o)
+	}
+	f.set(rowFor(k, 9))
+	now = now.Add(appEntryTTL + time.Second)
+	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 9 {
+		t.Errorf("after the answer went stale: got %+v, want app 9", o)
+	}
+	l.opened(k)
+	now = now.Add(appEntryTTL + time.Second)
+	l.opened(connKey(1))
+	if _, kept := l.entries[k]; kept || len(l.entries) != 1 {
+		t.Errorf("old answers kept: %d", len(l.entries))
+	}
+}
+
+func TestAppLookupBounded(t *testing.T) {
+	f := &fakeTable{}
+	l := fakeLookup(f)
+	for p := range appEntriesMax + 10 {
+		k := connKey(uint16(p + 1))
+		f.set(rowFor(k, 7))
+		l.opened(k)
+	}
+	if len(l.entries) != appEntriesMax {
+		t.Errorf("%d answers, want %d", len(l.entries), appEntriesMax)
+	}
+	if o := l.owner(context.Background(), connKey(appEntriesMax+10)); o == nil || o.ProcessID != 7 {
+		t.Errorf("beyond the bound: %+v", o)
+	}
+}
+
+func TestAppLookupSwitchedOff(t *testing.T) {
+	t.Setenv("LINKER_SHARED_APP_LOOKUP", "off")
+	if newAppLookup() != nil {
+		t.Error("in use although it is switched off")
 	}
 }
 
@@ -246,7 +316,7 @@ func TestAppLookupSharesReads(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			k := connKey(uint16(1000 + i))
-			l.expect(k)
+			l.opened(k)
 			if o := l.owner(context.Background(), k); o == nil || o.ProcessID != uint32(100+i) {
 				t.Errorf("connection %d: %+v", i, o)
 			}
@@ -265,7 +335,7 @@ func TestAppLookupOnThePacketLoop(t *testing.T) {
 	l := runningLookup(t, f)
 	k := connKey(1000)
 	f.set(rowFor(k, 7))
-	l.expect(k)
+	l.opened(k)
 	f.set() // closed already
 	if o := l.owner(context.Background(), k); o == nil || o.ProcessID != 7 {
 		t.Fatalf("got %+v, want app 7 from a read as the connection opened", o)
@@ -277,7 +347,7 @@ func TestAppLookupOnThePacketLoop(t *testing.T) {
 	passed := make(chan struct{})
 	go func() {
 		for i := range 50 {
-			l.expect(connKey(uint16(2000 + i)))
+			l.opened(connKey(uint16(2000 + i)))
 		}
 		close(passed)
 	}()
@@ -323,11 +393,6 @@ func TestAppLookupOnlyWhereTheSniffRuleComesFirst(t *testing.T) {
 		if got := sniffBeforeApps(enhancedOptions(t, c.rules)); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
-	}
-	l := newAppLookupWith((&fakeTable{}).read, fakePath)
-	t.Setenv("LINKER_SHARED_APP_LOOKUP", "off")
-	if l.arm(enhancedOptions(t, sniff)); l.armed.Load() {
-		t.Error("armed although it is switched off")
 	}
 }
 
@@ -474,14 +539,25 @@ func TestAppRouter(t *testing.T) {
 	if inner.md.ProcessInfo != noApp {
 		t.Error("the packet loop's check would look the app up")
 	}
+	// Where a rule could ask before the sniff rule, it gets the app.
+	never := &appRouter{Router: inner, apps: fakeLookup(f)}
+	never.PreMatch(tcp, nil)
+	if p := inner.md.ProcessInfo; p == nil || p.ProcessPath != `C:\app7.exe` {
+		t.Errorf("rules that refuse a connection as it opens see %+v", p)
+	}
+	before := f.count()
 	f.set()          // the app has closed it by the time it is routed
 	tcp.Network = "" // as the TUN inbound routes it
 	r.RouteConnectionEx(context.Background(), nil, tcp, nil)
 	if p := inner.md.ProcessInfo; p == nil || p.ProcessPath != `C:\app7.exe` {
 		t.Errorf("routed with %+v", p)
 	}
-	if f.count() != 1 {
-		t.Errorf("%d reads for one connection", f.count())
+	if p := inner.md.ProcessInfo; f.count() != before {
+		t.Errorf("read again when routed (%+v)", p)
+	}
+	never.RouteConnectionEx(context.Background(), nil, tcp, nil)
+	if p := inner.md.ProcessInfo; p == nil || p.ProcessPath != `C:\app7.exe` || f.count() != before {
+		t.Errorf("never queued: routed with %+v, %d more reads", p, f.count()-before)
 	}
 	for name, m := range map[string]adapter.InboundContext{
 		"UDP":            md("udp", "172.19.0.1:1000", "203.0.113.9:443"),

@@ -22,21 +22,27 @@ import (
 )
 
 // appLookup finds the app behind enhanced mode's IPv4 TCP connections on
-// Windows, for all connections waiting at a moment with one read of the
-// system's TCP table.
+// Windows, with one read of the system's TCP table for each or, under load,
+// for all that wait at a moment.
 //
-// sing-box reads that table for every connection by itself, twice over
-// (its size, then its rows), on the TUN's packet loop as each SYN comes in
-// and often again when the connection is routed. Where a read takes 10 ms
-// or more, a tool that opens a few dozen connections a second kept two
-// cores busy and held up every other packet (#627).
+// sing-box looks a connection up twice: on the TUN's packet loop as its SYN
+// comes in, and again when it is routed. Each time it reads the table twice
+// over (its size, then its rows). Where a read takes 10 ms or more, a tool
+// that opens a few dozen connections a second kept two cores busy and held
+// up every other packet (#627).
 //
-// Here, while reads are rare, a SYN's app is looked up at once, as sing-box
-// does, with one system call instead of four. Under load the SYN only queues
-// the lookup, the packet loop goes on, and routing waits for the answer;
-// reads are then spaced (readBudget) and each answers more connections. A
-// connection is only ever answered from a read that began after it was
-// queued, so a reused port cannot name the port's former app.
+// Here, while reads are rare, the app is looked up at the SYN, as before,
+// with one system call, and routing uses that answer. Under load the SYN
+// only queues the lookup, the packet loop goes on, and routing waits for the
+// answer; reads are then spaced (readBudget) and each answers more
+// connections. Where a rule could need the app at the SYN nothing is queued
+// (arm). (The gVisor stack, not the default, checks each SYN twice: up to two
+// reads.)
+//
+// A connection is only answered from a read that began after it was queued,
+// and both addresses must match, so a port whose connection has closed
+// cannot name its former app. What the read does not find is left to
+// sing-box, as before.
 //
 // An app that closes as soon as it has connected may be gone before a
 // queued lookup. Until the connection is routed Linker's end stays open,
@@ -46,15 +52,15 @@ import (
 // appRouter, the router given to the TUN inbound, brings it in. UDP, IPv6
 // and other devices' connections keep sing-box's own lookup.
 type appLookup struct {
-	read tcpTableReader
 	path func(pid uint32) string
 	now  func() time.Time
 	own  []netip.Addr // the TUN interface's addresses, this computer's apps' source
 
-	armed atomic.Bool // the config allows it, and the worker runs
+	armed atomic.Bool // lookups may be queued; stays set after Close
 
-	// reading guards read and budget.
+	// reading guards read, which keeps its buffer, and budget.
 	reading sync.Mutex
+	read    tcpTableReader
 	budget  readBudget
 
 	mu      sync.Mutex
@@ -62,10 +68,11 @@ type appLookup struct {
 	queue   []*appEntry
 	wake    chan struct{}
 	stop    chan struct{}
+	closing sync.Once
 	done    chan struct{}
 
 	// Counts for the samples (core.PerfSample). unknown counts by what
-	// routing had, whoever looked, so both ways can be compared.
+	// routing had, whoever looked.
 	reads, routed, unknown atomic.Int64
 }
 
@@ -83,9 +90,10 @@ type appKey struct{ src, dst netip.AddrPort }
 type appEntry struct {
 	key    appKey
 	queued time.Time
-	done   chan struct{} // closed once owner and failed are set
-	owner  *adapter.ConnectionOwner
-	failed bool // the table could not be read
+	done   chan struct{} // closed once owner is set
+	// owner is nil when the table did not have the connection or could not
+	// be read: sing-box then looks by itself.
+	owner *adapter.ConnectionOwner
 }
 
 const (
@@ -97,22 +105,22 @@ const (
 	appEntriesMax = 4096
 )
 
-// noApp is the owner of a connection whose app is not known. Not nil: the
-// router would look again, and the socket is gone.
+// noApp is the owner of a connection whose process may not be opened, and of
+// one whose lookup is queued. Not nil: the router would look by itself.
 var noApp = &adapter.ConnectionOwner{UserId: -1}
 
 // idleProcess is sing-box's name for the owner of a closed connection.
 const idleProcess = ":System Idle Process"
 
-// appLookupOff turns the shared lookup off (sing-box then looks each
-// connection up by itself), to compare the two: LINKER_SHARED_APP_LOOKUP=off.
+// appLookupOff leaves every lookup to sing-box, to compare the two:
+// LINKER_SHARED_APP_LOOKUP=off.
 func appLookupOff() bool { return os.Getenv("LINKER_SHARED_APP_LOOKUP") == "off" }
 
-// newAppLookup returns a lookup that does nothing until arm, or nil where
+// newAppLookup returns a lookup that queues nothing until arm, or nil where
 // the system's table is not read this way.
 func newAppLookup() *appLookup {
 	read, path := newTCPTable()
-	if read == nil {
+	if read == nil || appLookupOff() {
 		return nil
 	}
 	return newAppLookupWith(read, path)
@@ -126,23 +134,26 @@ func newAppLookupWith(read tcpTableReader, path func(uint32) string) *appLookup 
 	}
 }
 
-// arm starts the lookup for a box about to run with opts, unless a rule
+// arm lets lookups be queued for a box about to run with opts, unless a rule
 // could need the app before the connection is accepted.
 func (l *appLookup) arm(opts option.Options) {
-	if l == nil || appLookupOff() || !sniffBeforeApps(opts) {
+	if l == nil || !sniffBeforeApps(opts) {
 		return
 	}
 	l.armed.Store(true)
 	go l.run()
 }
 
-// Close ends the lookup; connections still waiting fall back to sing-box's.
+// Close ends the queue; connections still waiting fall back to sing-box's
+// lookup.
 func (l *appLookup) Close() {
-	if l == nil || !l.armed.Swap(false) {
+	if l == nil || !l.armed.Load() {
 		return
 	}
-	close(l.stop)
-	<-l.done
+	l.closing.Do(func() {
+		close(l.stop)
+		<-l.done
+	})
 }
 
 // sniffBeforeApps reports whether, for IPv4 TCP, sing-box's check of a new
@@ -199,15 +210,34 @@ func (l *appLookup) key(md *adapter.InboundContext) (appKey, bool) {
 	return appKey{src.AddrPort(), dst.AddrPort()}, true
 }
 
-// expect starts the lookup of a new connection, on the packet loop: at once
-// while reads are rare and none is running, else by the worker.
-func (l *appLookup) expect(k appKey) {
+// opened looks up a new connection, on the packet loop, and keeps the answer
+// for when it is routed: at once while reads are rare and none is running,
+// else by the worker. It returns what the rules checked now may see; nil when
+// sing-box should look by itself.
+func (l *appLookup) opened(k appKey) *adapter.ConnectionOwner {
+	queues := l.armed.Load()
 	l.mu.Lock()
-	l.expectLocked(k, false)
+	e := l.expectLocked(k, false)
 	l.mu.Unlock()
-	if !l.tryNow() {
-		l.wakeWorker()
+	if queues {
+		if !l.tryNow() {
+			l.wakeWorker()
+		}
+		return noApp // no rule asks before the sniff rule ends the check (arm)
 	}
+	if e == nil {
+		return nil
+	}
+	l.lookNow()
+	<-e.done
+	return e.owner
+}
+
+// lookNow answers what is queued, after any read that runs now.
+func (l *appLookup) lookNow() {
+	l.reading.Lock()
+	defer l.reading.Unlock()
+	l.answerQueued()
 }
 
 func (l *appLookup) wakeWorker() {
@@ -239,21 +269,25 @@ func (l *appLookup) expectLocked(k appKey, always bool) *appEntry {
 func (l *appLookup) owner(ctx context.Context, k appKey) *adapter.ConnectionOwner {
 	l.mu.Lock()
 	e := l.entries[k]
-	if e == nil || l.now().Sub(e.queued) > appEntryTTL {
+	late := e == nil || l.now().Sub(e.queued) > appEntryTTL
+	if late {
 		delete(l.entries, k)
 		e = l.expectLocked(k, true)
-		l.wakeWorker()
 	}
 	delete(l.entries, k)
 	l.mu.Unlock()
+	if late {
+		if l.armed.Load() {
+			l.wakeWorker()
+		} else {
+			l.lookNow()
+		}
+	}
 	select {
 	case <-e.done:
 	case <-l.stop:
 		return nil
 	case <-ctx.Done():
-		return nil
-	}
-	if e.failed {
 		return nil
 	}
 	return e.owner
@@ -296,9 +330,7 @@ func (l *appLookup) run() {
 			case <-t.C:
 			}
 		}
-		l.reading.Lock()
-		l.answerQueued()
-		l.reading.Unlock()
+		l.lookNow()
 	}
 }
 
@@ -338,8 +370,8 @@ func (l *appLookup) answer(batch []*appEntry) {
 	})
 	paths := map[uint32]string{}
 	for _, e := range batch {
-		e.owner, e.failed = noApp, err != nil
-		if pid, ok := pids[e.key]; ok {
+		if pid, ok := pids[e.key]; ok && err == nil {
+			e.owner = noApp
 			p, seen := paths[pid]
 			if !seen {
 				p = l.path(pid)
@@ -393,7 +425,7 @@ func (b *readBudget) spent(start, end time.Time) {
 	b.debt = min(b.debt+end.Sub(start), readBurst+readMaxWait/readShare)
 }
 
-// newTUN is the TUN inbound with the shared app lookup, where the box's
+// newTUN is the TUN inbound with Linker's app lookup, where the box's
 // context holds one (baseContext).
 func newTUN(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.TunInboundOptions) (adapter.Inbound, error) {
 	if l := service.FromContext[*appLookup](ctx); l != nil {
@@ -417,7 +449,7 @@ type appRouter struct {
 }
 
 func (r *appRouter) key(md *adapter.InboundContext) (appKey, bool) {
-	if md.ProcessInfo != nil || !r.apps.armed.Load() || !r.NeedFindProcess() {
+	if md.ProcessInfo != nil || !r.NeedFindProcess() {
 		return appKey{}, false
 	}
 	return r.apps.key(md)
@@ -427,8 +459,7 @@ func (r *appRouter) key(md *adapter.InboundContext) (appKey, bool) {
 func (r *appRouter) PreMatch(md adapter.InboundContext, firstPacket []byte) adapter.PreMatchResult {
 	if md.Network == N.NetworkTCP {
 		if k, ok := r.key(&md); ok {
-			r.apps.expect(k)
-			md.ProcessInfo = noApp // no rule asks before the sniff rule ends this (arm)
+			md.ProcessInfo = r.apps.opened(k)
 		}
 	}
 	return r.Router.PreMatch(md, firstPacket)
@@ -441,8 +472,8 @@ func (r *appRouter) RouteConnectionEx(ctx context.Context, conn net.Conn, md ada
 	r.Router.RouteConnectionEx(ctx, conn, md, onClose)
 }
 
-// appCounter is a tracker that counts, for the samples, the connections the
-// shared lookup is for as they are routed, and those routed without an app.
+// appCounter is a tracker that counts, for the samples, the connections
+// appLookup is for as they are routed, and those routed without an app.
 type appCounter struct{ apps *appLookup }
 
 func (t appCounter) RoutedConnection(_ context.Context, conn net.Conn, md adapter.InboundContext, _ adapter.Rule, _ adapter.Outbound) net.Conn {
