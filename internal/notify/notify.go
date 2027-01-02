@@ -25,6 +25,7 @@ var rules = map[string]rule{
 	api.EvSubLow:          {api.NoteSubscription, "subscriptions"},
 	api.EvSubFailing:      {api.NoteSubscription, "subscriptions"},
 	api.EvGroupFailover:   {api.NoteFailover, "locations"},
+	api.EvSelectedDown:    {api.NoteLine, "locations"},
 	api.EvGroupSmart:      {api.NoteSmart, "locations"},
 	api.EvUpdateAvailable: {api.NoteUpdate, "whats-new"}, // Settings, with the release notes open
 	api.EvTUNFailed:       {api.NoteEnhanced, "home"},
@@ -55,10 +56,10 @@ func On(settings map[string]bool, category string) bool {
 
 // Key identifies "the same thing" for throttling: the code and what it is
 // about (a subscription, a group, a version, a network policy, a module, the
-// site or app of a temporary rule).
+// site or app of a temporary rule, a line).
 func Key(code string, args map[string]string) string {
 	k := code
-	for _, a := range []string{"name", "group", "version", "subject"} {
+	for _, a := range []string{"name", "group", "node", "version", "subject"} {
 		if v := args[a]; v != "" {
 			k += "|" + v
 		}
@@ -93,6 +94,7 @@ var texts = map[string][5][2]string{
 	api.EvSubLow:          {{"Subscription data running low", "{name}: 90% of the plan's data is used."}, {"订阅流量快用完", "{name}：套餐流量已用 90%。"}, {"訂閱流量快用完", "{name}：方案流量已用 90%。"}, {"Трафик подписки заканчивается", "{name}: израсходовано 90% трафика по тарифу."}, {"حجم اشتراک رو به پایان است", "{name}: 90% از حجم طرح مصرف شده است."}},
 	api.EvSubFailing:      {{"Subscription not updating", "{name}: Linker has not been able to update it for a day. Its lines may stop working."}, {"订阅一直更新失败", "{name}：已经一天没能更新，里面的线路可能会失效。"}, {"訂閱一直更新失敗", "{name}：已經一天沒能更新，裡面的線路可能會失效。"}, {"Подписка не обновляется", "{name}: Linker уже сутки не может её обновить. Её серверы могут перестать работать."}, {"اشتراک به‌روزرسانی نمی‌شود", "{name}: یک روز است که Linker نتوانسته آن را به‌روزرسانی کند. ممکن است سرورهای آن از کار بیفتند."}},
 	api.EvGroupFailover:   {{"Switched lines", "{group}: {from} stopped answering; now using {to}."}, {"已自动切换线路", "{group}：{from} 连不上，已改用 {to}。"}, {"已自動切換線路", "{group}：{from} 連不上，已改用 {to}。"}, {"Сервер переключён", "{group}: {from} перестал отвечать; теперь используется {to}."}, {"سرور عوض شد", "{group}: سرور {from} دیگر پاسخ نمی‌دهد؛ اکنون از {to} استفاده می‌شود."}},
+	api.EvSelectedDown:    {{"{node} keeps failing", "Connections through the line you picked for {group} keep failing."}, {"{node} 一直连不上", "你为「{group}」选的这条线路，连接一直失败。"}, {"{node} 一直連不上", "你為「{group}」選的這條線路，連線一直失敗。"}, {"{node} не отвечает", "Соединения через сервер, выбранный вами для {group}, не проходят."}, {"{node} پاسخ نمی‌دهد", "اتصال از راه سروری که برای {group} انتخاب کرده‌اید پیوسته ناموفق است."}},
 	api.EvGroupSmart:      {{"Switched to a better line", "{group}: now using {to}, which works better than {from}."}, {"已换到更好的线路", "{group}：{to} 比 {from} 更好，已改用 {to}。"}, {"已換到更好的線路", "{group}：{to} 比 {from} 更好，已改用 {to}。"}, {"Выбран сервер получше", "{group}: теперь используется {to}, он работает лучше, чем {from}."}, {"تغییر به سروری بهتر", "{group}: اکنون از {to} استفاده می‌شود که بهتر از {from} کار می‌کند."}},
 	api.EvUpdateAvailable: {{"Linker {version} is out", "Open Linker to update."}, {"Linker {version} 已发布", "打开 Linker 即可更新。"}, {"Linker {version} 已發布", "開啟 Linker 即可更新。"}, {"Вышел Linker {version}", "Откройте Linker, чтобы обновить его."}, {"Linker {version} منتشر شد", "برای به‌روزرسانی، Linker را باز کنید."}},
 	api.EvTUNFailed:       {{"Enhanced mode could not start", "Linker went back to normal mode."}, {"增强模式无法启动", "Linker 已回到普通模式。"}, {"增強模式無法啟動", "Linker 已回到普通模式。"}, {"Не удалось запустить расширенный режим", "Linker вернулся в обычный режим."}, {"حالت تقویت‌شده شروع نشد", "Linker به حالت عادی برگشت."}},
@@ -107,30 +109,68 @@ var texts = map[string][5][2]string{
 	api.EvBackupFailed:    {{"Scheduled backups are failing", "Scheduled backups keep failing. Open Backups to see why."}, {"自动备份失败", "自动备份接连失败，打开「备份」查看原因。"}, {"自動備份失敗", "自動備份接連失敗，開啟「備份」查看原因。"}, {"Резервные копии по расписанию не создаются", "Резервное копирование по расписанию постоянно завершается ошибкой. Причину смотрите в разделе «Резервные копии»."}, {"پشتیبان‌گیری زمان‌بندی‌شده ناموفق است", "پشتیبان‌گیری زمان‌بندی‌شده پیوسته ناموفق است. برای دیدن دلیل، «پشتیبان‌گیری و بازیابی» را باز کنید."}},
 }
 
+// FastestAction is the id of the button on a notification about a line that
+// keeps failing (api.EvSelectedDown): it moves the group to its fastest line.
+const FastestAction = "fastest"
+
+// The button's words and what it led to, in the order of texts. The app's
+// pages have the same as line.fastest, line.switched and reason.group.no_answer.
+var (
+	fastestLabel = [5]string{"Switch to the fastest line", "换到最快的线路", "換到最快的線路", "Выбрать самый быстрый", "رفتن به سریع‌ترین سرور"}
+	switchedBody = [5]string{"{group}: now using {to}.", "{group}：已改用 {to}。", "{group}：已改用 {to}。", "{group}: теперь используется {to}.", "{group}: اکنون از {to} استفاده می‌شود."}
+	noAnswerBody = [5]string{"No line in {group} answered", "{group} 里没有能连上的线路", "{group} 裡沒有能連上的線路", "Ни один сервер группы {group} не ответил", "هیچ سروری در گروه {group} پاسخ نداد"}
+)
+
+// FastestLabel is the button's label in lang.
+func FastestLabel(lang i18n.Lang) string { return fastestLabel[index(lang)] }
+
+// FastestResult says what the button did to group: it now uses to, or
+// (to empty) no line answered.
+func FastestResult(group, to string, lang i18n.Lang) string {
+	s := switchedBody[index(lang)]
+	if to == "" {
+		s = noAnswerBody[index(lang)]
+	}
+	return fill(s, map[string]string{"group": group, "to": to})
+}
+
+// FastestTexts are the button's templates, for the test that compares them
+// with the app's.
+func FastestTexts() (label, switched, noAnswer [5]string) {
+	return fastestLabel, switchedBody, noAnswerBody
+}
+
+// index is where lang's words are in texts.
+func index(lang i18n.Lang) int {
+	switch lang {
+	case i18n.Zh:
+		return 1
+	case i18n.ZhTW:
+		return 2
+	case i18n.Ru:
+		return 3
+	case i18n.Fa:
+		return 4
+	}
+	return 0
+}
+
+// fill puts the values in for {name} and the like.
+func fill(s string, args map[string]string) string {
+	for k, v := range args {
+		s = strings.ReplaceAll(s, "{"+k+"}", v)
+	}
+	return s
+}
+
 // Text is the title and body of a notification in lang.
 func Text(n api.Notification, lang i18n.Lang) (title, body string) {
 	t, ok := texts[n.Code]
 	if !ok {
 		return "Linker", n.Text
 	}
-	i := 0
-	switch lang {
-	case i18n.Zh:
-		i = 1
-	case i18n.ZhTW:
-		i = 2
-	case i18n.Ru:
-		i = 3
-	case i18n.Fa:
-		i = 4
-	}
-	fill := func(s string) string {
-		for k, v := range n.Args {
-			s = strings.ReplaceAll(s, "{"+k+"}", v)
-		}
-		return s
-	}
-	return fill(t[i][0]), fill(t[i][1])
+	i := index(lang)
+	return fill(t[i][0], n.Args), fill(t[i][1], n.Args)
 }
 
 // Texts are the templates, for tests that compare them with the app's.

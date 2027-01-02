@@ -244,7 +244,7 @@ function AllUsersRow() {
   );
 }
 
-const noteKinds = ["subscription", "enhanced", "update", "failover", "network", "temporary"] as const;
+const noteKinds = ["subscription", "enhanced", "update", "line", "failover", "network", "temporary"] as const;
 
 // NotificationSettings turns kinds of notifications on or off. Turning one
 // on in the app asks the system for permission (macOS asks once).

@@ -859,6 +859,7 @@
 "reason.group.few_lines" = "{group} has {count, plural, one {# line} other {# lines}}; an automatic group needs at least 2";
 "reason.group.in_use" = "Policy group {name} is still in use ({count, plural, one {# place} other {# places}})";
 "reason.group.in_use.hint" = "Change or remove what uses it first.";
+"reason.group.no_answer" = "No line in {name} answered";
 "reason.group.not_found" = "There is no policy group {name}";
 "reason.helper.approval" = "Allow the Linker Helper in System Settings › General › Login Items & Extensions (now open), then turn enhanced mode on again.";
 "reason.import.linker_backup" = "This is a Linker backup";

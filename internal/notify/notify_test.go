@@ -27,6 +27,7 @@ func TestDecideCategoriesAndDefaults(t *testing.T) {
 		{api.EvHelperLost, nil, true, "home"},
 		{api.EvUpdateAvailable, map[string]string{"version": "v9.9.9", "current": "v0.3.5"}, true, "whats-new"},
 		{api.EvGroupFailover, map[string]string{"group": "Auto", "from": "a", "to": "b"}, false, "locations"},
+		{api.EvSelectedDown, map[string]string{"group": "Proxy", "node": "hk"}, true, "locations"},
 		{api.EvNetPolicy, map[string]string{"name": "Home"}, false, "settings"},
 		{"", nil, false, ""},            // events without a code are only logged
 		{"sub.unknown", nil, false, ""}, // a code with no rule

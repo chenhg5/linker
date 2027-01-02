@@ -859,6 +859,7 @@
 "reason.group.few_lines" = "В {group} {count, plural, one {# сервер} few {# сервера} many {# серверов} other {# сервера}}; автоматической группе нужно не меньше 2";
 "reason.group.in_use" = "Группа прокси {name} ещё используется ({count, plural, one {в # месте} few {в # местах} many {в # местах} other {в # места}})";
 "reason.group.in_use.hint" = "Сначала измените или удалите то, что её использует.";
+"reason.group.no_answer" = "Ни один сервер группы {name} не ответил";
 "reason.group.not_found" = "Группы прокси {name} нет";
 "reason.helper.approval" = "Разрешите Linker Helper в «Системные настройки › Основные › Объекты входа и расширения» (уже открыто), затем снова включите расширенный режим.";
 "reason.import.linker_backup" = "Это резервная копия Linker";

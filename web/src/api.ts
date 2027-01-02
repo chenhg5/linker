@@ -1533,6 +1533,7 @@ export const api = {
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),
+  selectFastest: (group: string) => call<Change>("POST", "/v1/groups/select", { group, fastest: true }),
   groupConfig: () => call<GroupConfigList>("GET", "/v1/groups/config"),
   // Adds or replaces a group; with old_name, renames that one (what names it follows).
   setGroup: (group: ProfileGroup, opts: { old_name?: string; dry_run?: boolean } = {}) => call<Change>("POST", "/v1/groups/set", { group, ...opts }),

@@ -259,6 +259,9 @@ func (s *Service) sampleUsage(now time.Time) {
 			}
 			u.deviceIdentity[c.ID] = dev
 		}
+		if c.Download > prev[1] {
+			s.lines.received(c, now)
+		}
 		u.countAt(day, hour, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1], dev)
 		if u.sites {
 			u.countSite(day, hour, siteOf(c.Host), usageVia(c), c.Upload-prev[0], c.Download-prev[1])
@@ -268,10 +271,11 @@ func (s *Service) sampleUsage(now time.Time) {
 		}
 	}
 	open := map[string]bool{}
+	var opened []core.Connection
 	sampled := false
 	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
 		if conns, err := st.Connections(); err == nil {
-			sampled = true
+			sampled, opened = true, conns
 			s.connSpeed.observe(conns, now)
 			for _, c := range conns {
 				step(c)
@@ -286,6 +290,7 @@ func (s *Service) sampleUsage(now time.Time) {
 		delete(u.last, c.ID)
 		delete(u.deviceIdentity, c.ID)
 	}
+	s.lines.failed(opened, closed, now)
 	if s.platform == PlatformAndroid {
 		// A phone's apps make many short connections the Apps page's own
 		// samples miss: closed ones count as seen too.
@@ -298,6 +303,7 @@ func (s *Service) sampleUsage(now time.Time) {
 	}
 	if !sampled {
 		s.connSpeed.forgetAll() // the core is off: nothing is open
+		s.lines.reset(now)
 		s.proxied.reset()
 	} else {
 		s.proxied.sampled(now)

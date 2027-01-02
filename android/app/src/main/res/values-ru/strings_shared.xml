@@ -653,6 +653,7 @@
     <string name="reason_core_port_busy_hint">Закройте другую программу (часто это другой прокси-клиент) или укажите свободный порт в listen на странице «Профиль».</string>
     <string name="reason_group_in_use_hint">Сначала измените или удалите то, что её использует.</string>
     <string name="reason_group_not_found">Группы прокси %1$s нет</string>
+    <string name="reason_group_no_answer">Ни один сервер группы %1$s не ответил</string>
     <string name="reason_group_auto_exists">В %1$s уже есть автоматическая группа %2$s</string>
     <string name="reason_node_not_found">Узла %1$s нет</string>
     <string name="reason_node_is_chain">%1$s — цепочка, а не сервер: поделитесь её выходным узлом</string>

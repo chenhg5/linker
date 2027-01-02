@@ -859,6 +859,7 @@
 "reason.group.few_lines" = "{group} 只有 {count} 条线路，自动组至少需要 2 条";
 "reason.group.in_use" = "策略组 {name} 仍在使用中（{count} 处）";
 "reason.group.in_use.hint" = "先修改或删除用到它的地方。";
+"reason.group.no_answer" = "{name} 里没有能连上的线路";
 "reason.group.not_found" = "没有名为 {name} 的策略组";
 "reason.helper.approval" = "请在 系统设置 › 通用 › 登录项与扩展 里允许 Linker Helper（已为你打开），然后再开启增强模式。";
 "reason.import.linker_backup" = "这是一份 Linker 备份";

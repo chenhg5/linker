@@ -350,6 +350,7 @@ func (s *Service) resetDue() bool {
 // wake on macOS and Linux and a move to another network on the same
 // interface (another Wi-Fi). Open connections end; apps reconnect.
 func (s *Service) resetCoreNetwork(why string) {
+	s.lines.reset(s.now())
 	r, ok := s.core.(core.NetworkResetter)
 	if !ok || !s.core.Running() || !s.resetDue() {
 		return

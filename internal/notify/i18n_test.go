@@ -2,6 +2,7 @@ package notify
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chenhg5/linker/internal/i18n/webdict"
@@ -22,6 +23,15 @@ func TestAppTextsMatch(t *testing.T) {
 				if got := dicts[lang][key]; got != tx[i][j] {
 					t.Errorf("%s %s: app %q, system notification %q", lang, key, got, tx[i][j])
 				}
+			}
+		}
+	}
+	label, switched, noAnswer := FastestTexts()
+	for i, lang := range webdict.Langs {
+		for key, want := range map[string]string{"line.fastest": label[i], "line.switched": switched[i],
+			"reason.group.no_answer": strings.ReplaceAll(noAnswer[i], "{group}", "{name}")} {
+			if got := dicts[lang][key]; got != want {
+				t.Errorf("%s %s: app %q, system notification %q", lang, key, got, want)
 			}
 		}
 	}

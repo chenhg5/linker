@@ -859,6 +859,7 @@
 "reason.group.few_lines" = "{group} 只有 {count} 條線路，自動群組至少需要 2 條";
 "reason.group.in_use" = "策略群組 {name} 仍在使用中（{count} 處）";
 "reason.group.in_use.hint" = "先修改或刪除用到它的地方。";
+"reason.group.no_answer" = "{name} 裡沒有能連上的線路";
 "reason.group.not_found" = "沒有名為 {name} 的策略群組";
 "reason.helper.approval" = "請在 系統設定 › 一般 › 登入項目與延伸功能 裡允許 Linker Helper（已為你打開），然後再開啟增強模式。";
 "reason.import.linker_backup" = "這是一份 Linker 備份";

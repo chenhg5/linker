@@ -115,6 +115,7 @@ func (s *Service) TrackRequests(ctx context.Context) {
 			return
 		case now := <-tick.C:
 			s.sampleUsage(now)
+			s.checkLines()
 		case <-save.C:
 			s.usage.save()
 		}

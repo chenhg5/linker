@@ -194,6 +194,7 @@ const (
 	ReasonTUNOtherAccount   = "tun.other_account"          // Windows: enhanced mode runs for another account on this computer
 	ReasonGroupInUse        = "group.in_use"               // name, count; details list the references
 	ReasonGroupNotFound     = "group.not_found"            // name
+	ReasonGroupNoAnswer     = "group.no_answer"            // name: none of its lines answered a test
 	ReasonGroupAutoExists   = "group.auto_exists"          // name, group
 	ReasonGroupFewLines     = "group.few_lines"            // group, count
 	ReasonNodeNotFound      = "node.not_found"             // name
@@ -264,7 +265,7 @@ const (
 var Reasons = map[string][]string{
 	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubFormatHTML: nil, ReasonSubFormatJSON: nil, ReasonSubFormatEmpty: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
 	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonSysProxyAdmin: nil, ReasonSysProxyHelperOld: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil, ReasonTUNOtherAccount: nil,
-	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonGroupAutoExists: {"name", "group"}, ReasonGroupFewLines: {"group", "count"}, ReasonNodeNotFound: {"name"}, ReasonChainNotFound: {"name"}, ReasonChainExists: {"name"}, ReasonChainInUse: {"name", "count"}, ReasonNodeIsChain: {"name"},
+	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonGroupNoAnswer: {"name"}, ReasonGroupAutoExists: {"name", "group"}, ReasonGroupFewLines: {"group", "count"}, ReasonNodeNotFound: {"name"}, ReasonChainNotFound: {"name"}, ReasonChainExists: {"name"}, ReasonChainInUse: {"name", "count"}, ReasonNodeIsChain: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
 	ReasonCoreNotRunning: nil, ReasonVPNDenied: nil, ReasonVPNTimeout: nil, ReasonVPNHeld: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
